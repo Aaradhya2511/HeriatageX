@@ -1,0 +1,6 @@
+{
+  "name": "HeritageX - India's Cultural Ecosystem",
+  "description": "A sovereign digital cultural repository and ethical craft platform dedicated to India's classical heritage, monuments, GI crafts, and living traditions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,330 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNum(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // ---- Entity Validation Blueprints ----
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['id', 'email', 'name', 'role'])
+        && data.keys().hasOnly([
+          'id', 'name', 'email', 'scholarId', 'role', 'badge', 'registryNumber',
+          'department', 'institution', 'avatar', 'status', 'memberSince',
+          'savedMonumentsCount', 'contributionsCount', 'fellowshipLevel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == userId && isValidId(data.id)
+        && isStr(data.name, 1, 120)
+        && isStr(data.email, 3, 160)
+        && isStr(data.role, 1, 100)
+        && isOptStr(data, 'scholarId', 60)
+        && isOptStr(data, 'badge', 80)
+        && isOptStr(data, 'registryNumber', 60)
+        && isOptStr(data, 'department', 120)
+        && isOptStr(data, 'institution', 140)
+        && isOptStr(data, 'avatar', 1000)
+        && (!( 'status' in data ) || data.status in ['Verified', 'Pending Review', 'Guest'])
+        && isOptStr(data, 'memberSince', 40)
+        && isOptStr(data, 'fellowshipLevel', 100)
+        && isOptNum(data, 'savedMonumentsCount', 0, 100000)
+        && isOptNum(data, 'contributionsCount', 0, 100000)
+        && (!( 'createdAt' in data ) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 40))
+        && (!( 'updatedAt' in data ) || data.updatedAt is timestamp);
+    }
+
+    function isValidCartItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'userId', 'productId', 'name', 'state', 'region', 'category',
+          'price', 'quantity', 'artisanName', 'cooperative', 'giTagNumber',
+          'image', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'productId', 'name', 'state', 'region', 'category',
+          'price', 'quantity', 'artisanName', 'cooperative', 'giTagNumber',
+          'image', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.productId is string && data.productId == itemId && isValidId(data.productId)
+        && isStr(data.name, 1, 140)
+        && isStr(data.state, 1, 80)
+        && isStr(data.region, 1, 100)
+        && isStr(data.category, 1, 60)
+        && data.price is number && data.price > 0 && data.price <= 10000000
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 99
+        && isStr(data.artisanName, 1, 120)
+        && isStr(data.cooperative, 1, 140)
+        && isStr(data.giTagNumber, 1, 60)
+        && isStr(data.image, 1, 1000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWishlistItem(data, userId, itemId) {
+      return data.keys().hasAll(['userId', 'itemId', 'title', 'itemType', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'itemId', 'title', 'itemType', 'state', 'productId', 'image', 'createdAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.itemId is string && data.itemId == itemId && isValidId(data.itemId)
+        && isStr(data.title, 1, 180)
+        && data.itemType in ['craft', 'monument', 'state', 'heritage']
+        && isOptStr(data, 'state', 80)
+        && (!( 'productId' in data ) || isValidId(data.productId))
+        && isOptStr(data, 'image', 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDemoOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'userId', 'customerName', 'customerEmail', 'items',
+          'subtotal', 'artisanShare', 'preservationFund', 'totalAmount',
+          'currency', 'paymentMethod', 'paymentStatus', 'orderStatus',
+          'certificateId', 'provenanceRef', 'shippingAddress', 'isDemo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'userId', 'customerName', 'customerEmail', 'items',
+          'subtotal', 'artisanShare', 'preservationFund', 'totalAmount',
+          'currency', 'paymentMethod', 'paymentStatus', 'orderStatus',
+          'certificateId', 'provenanceRef', 'shippingAddress', 'isDemo', 'createdAt'
+        ])
+        && data.orderId is string && data.orderId == orderId && isValidId(data.orderId)
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && isStr(data.customerName, 1, 120)
+        && isStr(data.customerEmail, 3, 160)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25 && data.items[0] is map
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 100000000
+        && data.artisanShare is number && data.artisanShare >= 0
+        && data.preservationFund is number && data.preservationFund >= 0
+        && data.totalAmount is number && data.totalAmount == data.subtotal
+        && data.artisanShare + data.preservationFund == data.totalAmount
+        && data.currency == 'INR'
+        && data.paymentMethod in ['DEMO_UPI', 'DEMO_CARD', 'DEMO_NETBANKING']
+        && data.paymentStatus == 'DEMO_PAID'
+        && data.orderStatus == 'DEMO_CONFIRMED'
+        && isStr(data.certificateId, 1, 80)
+        && isStr(data.provenanceRef, 1, 80)
+        && data.shippingAddress is map
+        && data.shippingAddress.keys().hasAll(['fullName', 'city', 'state', 'postalCode', 'country'])
+        && data.shippingAddress.keys().hasOnly(['fullName', 'city', 'state', 'postalCode', 'country'])
+        && isStr(data.shippingAddress.fullName, 1, 120)
+        && isStr(data.shippingAddress.city, 1, 80)
+        && isStr(data.shippingAddress.state, 1, 80)
+        && isStr(data.shippingAddress.postalCode, 1, 20)
+        && isStr(data.shippingAddress.country, 1, 60)
+        && data.isDemo == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSavedTrip(data, userId, tripId) {
+      return data.keys().hasAll([
+          'tripId', 'userId', 'title', 'tripType', 'destState', 'days',
+          'people', 'budgetTier', 'interests', 'estimatedTotal',
+          'perPersonEstimate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tripId', 'userId', 'title', 'tripType', 'destState', 'days',
+          'people', 'budgetTier', 'interests', 'estimatedTotal',
+          'perPersonEstimate', 'routeId', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.tripId is string && data.tripId == tripId && isValidId(data.tripId)
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && isStr(data.title, 1, 140)
+        && data.tripType in ['custom', 'curated']
+        && isStr(data.destState, 1, 80)
+        && data.days is number && data.days >= 1 && data.days <= 30
+        && data.people is number && data.people >= 1 && data.people <= 50
+        && data.budgetTier in ['budget', 'moderate', 'premium']
+        && data.interests is list && data.interests.size() <= 15 && (data.interests.size() == 0 || data.interests[0] is string)
+        && data.estimatedTotal is number && data.estimatedTotal >= 0 && data.estimatedTotal <= 100000000
+        && data.perPersonEstimate is number && data.perPersonEstimate >= 0 && data.perPersonEstimate <= 100000000
+        && (!( 'routeId' in data ) || isValidId(data.routeId))
+        && isOptStr(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuizAttempt(data, userId, attemptId) {
+      return data.keys().hasAll([
+          'attemptId', 'userId', 'score', 'totalQuestions',
+          'percentage', 'rankTitle', 'answers', 'completedAt'
+        ])
+        && data.keys().hasOnly([
+          'attemptId', 'userId', 'score', 'totalQuestions',
+          'percentage', 'rankTitle', 'answers', 'completedAt'
+        ])
+        && data.attemptId is string && data.attemptId == attemptId && isValidId(data.attemptId)
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 50
+        && data.score is number && data.score >= 0 && data.score <= data.totalQuestions
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && isStr(data.rankTitle, 1, 80)
+        && data.answers is list && data.answers.size() <= 50 && (data.answers.size() == 0 || data.answers[0] is number)
+        && data.completedAt is timestamp;
+    }
+
+    // ---- 1. Public GI Craft Catalog (Read-Only for Clients) ----
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update, delete: if false;
+    }
+
+    // ---- 2. Private User Profiles (PII Isolated; No Enumeration) ----
+    // NOTE: Email/password accounts start unverified until email verification UX is added,
+    // so ownership is enforced via strict request.auth.uid == userId matching.
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'institution', 'department', 'avatar',
+          'savedMonumentsCount', 'contributionsCount', 'updatedAt'
+        ])
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      // ---- 3. Owner-Only Shopping Cart ----
+      match /cart/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidCartItem(incoming(), userId, itemId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidCartItem(incoming(), userId, itemId)
+          && incoming().userId == existing().userId
+          && incoming().productId == existing().productId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'quantity', 'name', 'state', 'region', 'category',
+            'price', 'artisanName', 'cooperative', 'giTagNumber',
+            'image', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      // ---- 4. Owner-Only Wishlist ----
+      match /wishlist/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidWishlistItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      // ---- 5. Owner-Only Immutable Demo Orders ----
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isValidDemoOrder(incoming(), userId, orderId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // ---- 6. Owner-Only Saved Trips ----
+      match /savedTrips/{tripId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(tripId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(tripId)
+          && isValidSavedTrip(incoming(), userId, tripId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(tripId)
+          && isValidSavedTrip(incoming(), userId, tripId)
+          && incoming().userId == existing().userId
+          && incoming().tripId == existing().tripId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'destState', 'days', 'people', 'budgetTier',
+            'interests', 'estimatedTotal', 'perPersonEstimate',
+            'notes', 'updatedAt'
+          ])
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(tripId);
+      }
+
+      // ---- 7. Owner-Only Immutable Quiz Progress ----
+      match /quizProgress/{attemptId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(attemptId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(attemptId)
+          && isValidQuizAttempt(incoming(), userId, attemptId)
+          && incoming().completedAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- 8. Public Read-Only State-Wise Heritage Catalog ----
+    match /heritageStates/{stateId} {
+      allow get: if isValidId(stateId);
+      allow list: if true;
+      allow create, update, delete: if false;
+
+      match /monuments/{monumentId} {
+        allow get: if isValidId(stateId) && isValidId(monumentId);
+        allow list: if isValidId(stateId);
+        allow create, update, delete: if false;
+      }
+    }
+  }
+}

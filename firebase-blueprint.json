@@ -1,0 +1,227 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Public read-only GI certified craft catalog item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "state": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": ["Textiles & Handloom", "Pottery & Ceramics", "Metalcraft & Filigree", "Folk Painting", "Woodwork & Leather"]
+        },
+        "price": { "type": "number" },
+        "artisanName": { "type": "string", "maxLength": 120 },
+        "cooperative": { "type": "string", "maxLength": 140 },
+        "giTagNumber": { "type": "string", "maxLength": 60 },
+        "image": { "type": "string", "maxLength": 1000 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "provenanceDetails": { "type": "object" },
+        "inStock": { "type": "boolean" },
+        "featured": { "type": "boolean" }
+      },
+      "required": ["id", "name", "state", "category", "price", "giTagNumber", "inStock"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Authenticated scholar or citizen profile (contains PII; owner-only access)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "scholarId": { "type": "string", "maxLength": 60 },
+        "role": { "type": "string", "maxLength": 100 },
+        "badge": { "type": "string", "maxLength": 80 },
+        "registryNumber": { "type": "string", "maxLength": 60 },
+        "department": { "type": "string", "maxLength": 120 },
+        "institution": { "type": "string", "maxLength": 140 },
+        "avatar": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Verified", "Pending Review", "Guest"] },
+        "memberSince": { "type": "string", "maxLength": 40 },
+        "savedMonumentsCount": { "type": "number" },
+        "contributionsCount": { "type": "number" },
+        "fellowshipLevel": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "name", "role"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "User shopping cart line item snapshot",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "state": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "price": { "type": "number" },
+        "quantity": { "type": "number" },
+        "artisanName": { "type": "string", "maxLength": 120 },
+        "cooperative": { "type": "string", "maxLength": 140 },
+        "giTagNumber": { "type": "string", "maxLength": 60 },
+        "image": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productId", "name", "state", "region", "category", "price", "quantity", "artisanName", "cooperative", "giTagNumber", "image", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "User saved monument, state, or craft bookmark",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "itemType": { "type": "string", "enum": ["craft", "monument", "state", "heritage"] },
+        "state": { "type": "string", "maxLength": 80 },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "image": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "title", "itemType", "createdAt"]
+    },
+    "DemoOrder": {
+      "title": "DemoOrder",
+      "description": "Immutable simulated HeritageX demo order receipt",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "artisanShare": { "type": "number" },
+        "preservationFund": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "paymentMethod": { "type": "string", "enum": ["DEMO_UPI", "DEMO_CARD", "DEMO_NETBANKING"] },
+        "paymentStatus": { "type": "string", "enum": ["DEMO_PAID"] },
+        "orderStatus": { "type": "string", "enum": ["DEMO_CONFIRMED"] },
+        "certificateId": { "type": "string", "maxLength": 80 },
+        "provenanceRef": { "type": "string", "maxLength": 80 },
+        "shippingAddress": { "type": "object" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "customerName", "customerEmail", "items", "subtotal", "artisanShare", "preservationFund", "totalAmount", "currency", "paymentMethod", "paymentStatus", "orderStatus", "certificateId", "provenanceRef", "shippingAddress", "isDemo", "createdAt"]
+    },
+    "SavedTrip": {
+      "title": "SavedTrip",
+      "description": "User saved heritage trip itinerary or curated grand circuit",
+      "type": "object",
+      "properties": {
+        "tripId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "tripType": { "type": "string", "enum": ["custom", "curated"] },
+        "destState": { "type": "string", "maxLength": 80 },
+        "days": { "type": "number" },
+        "people": { "type": "number" },
+        "budgetTier": { "type": "string", "enum": ["budget", "moderate", "premium"] },
+        "interests": { "type": "array" },
+        "estimatedTotal": { "type": "number" },
+        "perPersonEstimate": { "type": "number" },
+        "routeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tripId", "userId", "title", "tripType", "destState", "days", "people", "budgetTier", "interests", "estimatedTotal", "perPersonEstimate", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Immutable HeritageX scholar quiz attempt record",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "score": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "percentage": { "type": "number" },
+        "rankTitle": { "type": "string", "maxLength": 80 },
+        "answers": { "type": "array" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "userId", "score", "totalQuestions", "percentage", "rankTitle", "answers", "completedAt"]
+    },
+    "HeritageState": {
+      "title": "HeritageState",
+      "description": "State or Union Territory summary node for state-scoped monument queries",
+      "type": "object",
+      "properties": {
+        "stateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["State", "Union Territory"] },
+        "monumentCount": { "type": "number" }
+      },
+      "required": ["stateId", "name", "type"]
+    },
+    "HeritageMonument": {
+      "title": "HeritageMonument",
+      "description": "Documented Indian heritage site record scoped strictly under its State/UT",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "stateOrUt": { "type": "string", "maxLength": 120 },
+        "stateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "district": { "type": "string", "maxLength": 120 },
+        "cityOrLocation": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 100 },
+        "constructionPeriod": { "type": "string", "maxLength": 160 },
+        "dynastyOrCulture": { "type": "string", "maxLength": 160 },
+        "protectionStatus": { "type": "string", "maxLength": 100 },
+        "shortDescription": { "type": "string", "maxLength": 1000 },
+        "dossier": { "type": "object" }
+      },
+      "required": ["id", "name", "stateOrUt", "stateId", "category", "shortDescription", "dossier"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Public read-only catalog of certified GI craft products"
+    },
+    "/heritageStates/{stateId}": {
+      "schema": "HeritageState",
+      "description": "Public read-only State/UT heritage index nodes"
+    },
+    "/heritageStates/{stateId}/monuments/{monumentId}": {
+      "schema": "HeritageMonument",
+      "description": "Public read-only state-scoped monument records and 15-section dossiers"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Private scholar profile documents indexed by Firebase Auth UID"
+    },
+    "/users/{userId}/cart/{itemId}": {
+      "schema": "CartItem",
+      "description": "Owner-only shopping cart line items"
+    },
+    "/users/{userId}/wishlist/{itemId}": {
+      "schema": "WishlistItem",
+      "description": "Owner-only saved monuments and crafts"
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": "DemoOrder",
+      "description": "Owner-only immutable demo checkout orders"
+    },
+    "/users/{userId}/savedTrips/{tripId}": {
+      "schema": "SavedTrip",
+      "description": "Owner-only saved itineraries and bookmarked routes"
+    },
+    "/users/{userId}/quizProgress/{attemptId}": {
+      "schema": "QuizAttempt",
+      "description": "Owner-only immutable quiz attempt records"
+    }
+  }
+}
