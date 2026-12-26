@@ -37,6 +37,7 @@ import {
   makeVaultedTrainShed,
 } from './helpers.ts';
 import { buildCSMTMonument } from './csmtModel.ts';
+import { buildElephantaMonument } from './elephantaModel.ts';
 
 /**
  * 36 ARCHITECTURALLY UPGRADED MONUMENT-SPECIFIC 3D RECONSTRUCTIONS (completes 75/75!)
@@ -46,46 +47,9 @@ import { buildCSMTMonument } from './csmtModel.ts';
  * crossing), Humayun's Tomb (chamfered octagon), and contoured mesas for all hill forts.
  */
 
-// 1. Elephanta Caves (Maharashtra)
+// 1. Elephanta Caves (Maharashtra) — Dedicated Archaeological Reconstruction
 function buildElephanta(): THREE.Group {
-  const g = new THREE.Group();
-  const sea = makeMat(0x26667a, { roughness: 0.1, metalness: 0.28, texture: 'water' });
-  const basalt = makeMat(0x524840, { roughness: 0.96, texture: 'basalt', normalScale: 0.95 });
-  const carved = makeMat(0x8c7c6d, { roughness: 0.88, texture: 'carvedStone', normalScale: 0.85 });
-  const cavity = makeMat(0x14100d, { roughness: 1 });
-  const forest = makeMat(0x46633b, { roughness: 0.95, texture: 'grass' });
-
-  addBox(g, 15.2, 0.2, 13.2, sea, 0, 0, 0);
-  const headland = makeContouredMesa(
-    [
-      [-7.2, 1.8],
-      [-6.8, -4.6],
-      [-1.8, -5.8],
-      [6.2, -4.8],
-      [7.4, 1.4],
-      [4.8, 3.2],
-      [-5.2, 3.2],
-    ],
-    5.4,
-    6,
-    basalt,
-    forest
-  );
-  headland.position.y = 0.2;
-  g.add(headland);
-
-  addMouldedPlinth(g, 9.0, 0.58, 4.2, carved, basalt, 0, 0.2, 2.2);
-  addBox(g, 6.9, 2.68, 2.05, cavity, 0, 0.78, 1.4);
-  [-2.6, -0.85, 0.85, 2.6].forEach((px) => {
-    addClusteredPillar(g, 2.68, 0.21, carved, basalt, px, 0.78, 2.15);
-  });
-  addCorniceBand(g, 7.6, 0.34, 1.2, basalt, 0, 3.44, 1.9);
-  // Monumental Trimurti (three-headed Sadashiva) relief sculpture
-  addBeveledBox(g, 2.3, 1.98, 0.46, 0.03, carved, 0, 0.92, 0.55);
-  [-0.58, 0, 0.58].forEach((hx) =>
-    addBeveledBox(g, 0.36, 0.56, 0.28, 0.05, makeMat(0xa59685, { texture: 'carvedStone' }), hx, 2.1, 0.82)
-  );
-  return g;
+  return buildElephantaMonument();
 }
 
 // 2. CSMT Mumbai (Maharashtra) — Dedicated Museum-Grade C-Shaped Architectural Miniature

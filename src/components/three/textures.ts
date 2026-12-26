@@ -38,7 +38,15 @@ export type TextureKey =
   | 'verdigris'
   | 'ajantaRock'
   | 'ajantaMural'
-  | 'ajantaCeiling';
+  | 'ajantaCeiling'
+  | 'ajantaAgedPlaster'
+  | 'ajantaPadmapani'
+  | 'ajantaVajrapani'
+  | 'ajantaJataka'
+  | 'ajantaCeilingCoffer'
+  | 'elephantaBasalt'
+  | 'elephantaCarved'
+  | 'elephantaSculpt';
 
 export interface TexturePair {
   map: THREE.CanvasTexture;
@@ -952,6 +960,787 @@ function buildTexturePair(key: TextureKey): TexturePair {
         }
       }
       normalStrength = 1.3;
+      break;
+    }
+
+    case 'ajantaAgedPlaster': {
+      // Raw weathered ancient lime-plaster over carved basalt (zero circular ornaments!)
+      ctxC.fillStyle = '#6f5946';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+      // Broad uneven trowel-applied plaster washes
+      for (let i = 0; i < 200; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 26 + rng() * 110;
+        const rh = 18 + rng() * 70;
+        const p = rng();
+        ctxC.fillStyle =
+          p < 0.34
+            ? 'rgba(132,104,78,0.2)'
+            : p < 0.65
+              ? 'rgba(84,64,49,0.22)'
+              : p < 0.85
+                ? 'rgba(154,126,96,0.14)'
+                : 'rgba(62,53,46,0.24)';
+        ctxC.beginPath();
+        ctxC.ellipse(rx, ry, rw * 0.5, rh * 0.5, (rng() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctxC.fill();
+        const bv = Math.floor(96 + rng() * 68);
+        ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.28)`;
+        ctxB.fillRect(rx - rw * 0.25, ry - rh * 0.25, rw * 0.5, rh * 0.5);
+      }
+      // Subtle soot darkening near top & damp staining near bottom dado
+      const grad = ctxC.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, 'rgba(32,23,18,0.48)');
+      grad.addColorStop(0.22, 'rgba(32,23,18,0.0)');
+      grad.addColorStop(0.78, 'rgba(32,23,18,0.0)');
+      grad.addColorStop(1, 'rgba(36,28,22,0.5)');
+      ctxC.fillStyle = grad;
+      ctxC.fillRect(0, 0, size, size);
+      // Exposed grey basalt flaking patches & fine hairline plaster cracks
+      for (let i = 0; i < 38; i++) {
+        let fx = rng() * size;
+        let fy = rng() * size;
+        ctxC.strokeStyle = 'rgba(34,26,20,0.42)';
+        ctxC.lineWidth = 0.9 + rng() * 1.1;
+        ctxB.strokeStyle = 'rgba(42,42,42,0.6)';
+        ctxB.lineWidth = 1.6;
+        ctxC.beginPath(); ctxB.beginPath();
+        ctxC.moveTo(fx, fy); ctxB.moveTo(fx, fy);
+        for (let s = 0; s < 5; s++) {
+          fx += (rng() - 0.5) * 44;
+          fy += (rng() - 0.5) * 44;
+          ctxC.lineTo(fx, fy); ctxB.lineTo(fx, fy);
+        }
+        ctxC.stroke(); ctxB.stroke();
+      }
+      for (let i = 0; i < 16; i++) {
+        const px = rng() * size;
+        const py = rng() * size;
+        const rw = 14 + rng() * 34;
+        const rh = 10 + rng() * 24;
+        ctxC.fillStyle = 'rgba(58,50,45,0.45)';
+        ctxC.beginPath();
+        ctxC.ellipse(px, py, rw * 0.5, rh * 0.5, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      normalStrength = 1.15;
+      break;
+    }
+
+    case 'ajantaPadmapani': {
+      // Historically inspired aged-plaster fresco of Bodhisattva Padmapani (Cave 1 rear-left)
+      // Muted earthy cave-plaster ground with faded terre-verte foliage, ochre skin & blue lotus
+      ctxC.fillStyle = '#5e4a39';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Aged mineral background washes (muted forest sage, warm umber, hints of faded lapis)
+      for (let i = 0; i < 120; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 24 + rng() * 88;
+        const rh = 20 + rng() * 64;
+        const k = rng();
+        ctxC.fillStyle =
+          k < 0.35
+            ? 'rgba(72,88,68,0.22)'
+            : k < 0.65
+              ? 'rgba(118,86,58,0.2)'
+              : k < 0.85
+                ? 'rgba(66,54,48,0.26)'
+                : 'rgba(62,78,108,0.16)';
+        ctxC.beginPath();
+        ctxC.ellipse(rx, ry, rw * 0.5, rh * 0.5, (rng() - 0.5) * 0.7, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      // Subtle leafy rocky backdrop silhouettes
+      for (let i = 0; i < 18; i++) {
+        const lx = rng() * size;
+        const ly = 30 + rng() * (size * 0.65);
+        ctxC.fillStyle = i % 2 === 0 ? 'rgba(66,86,62,0.34)' : 'rgba(92,102,72,0.26)';
+        ctxC.beginPath();
+        ctxC.ellipse(lx, ly, 22 + rng() * 26, 8 + rng() * 12, (rng() - 0.5) * 1.4, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      // Subtle muted border frame rules (understated, NOT bright circles)
+      ctxC.strokeStyle = 'rgba(128,72,48,0.6)';
+      ctxC.lineWidth = 10;
+      ctxC.strokeRect(8, 8, size - 16, size - 16);
+      ctxC.strokeStyle = 'rgba(176,144,96,0.45)';
+      ctxC.lineWidth = 2.5;
+      ctxC.strokeRect(16, 16, size - 32, size - 32);
+
+      // Soft arched nimbus behind head (muted faded wash, not a stark modern ring)
+      const nimbus = ctxC.createRadialGradient(252, 168, 18, 252, 168, 78);
+      nimbus.addColorStop(0, 'rgba(176,142,92,0.38)');
+      nimbus.addColorStop(0.7, 'rgba(148,118,74,0.16)');
+      nimbus.addColorStop(1, 'rgba(148,118,74,0.0)');
+      ctxC.fillStyle = nimbus;
+      ctxC.beginPath();
+      ctxC.arc(252, 168, 78, 0, Math.PI * 2);
+      ctxC.fill();
+
+      // Secondary faded companion silhouette on far right (classic Cave 1 narrative context)
+      ctxC.fillStyle = 'rgba(104,74,56,0.42)';
+      ctxC.beginPath();
+      ctxC.ellipse(394, 240, 26, 32, 0.12, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxC.beginPath();
+      ctxC.moveTo(356, 465);
+      ctxC.quadraticCurveTo(366, 310, 394, 272);
+      ctxC.quadraticCurveTo(430, 310, 444, 465);
+      ctxC.closePath();
+      ctxC.fill();
+
+      // Padmapani swaying tribhanga torso & dhoti in warm luminous ochre-sienna
+      ctxC.fillStyle = 'rgba(156,112,74,0.78)';
+      ctxC.beginPath();
+      ctxC.moveTo(192, 480);
+      ctxC.quadraticCurveTo(188, 360, 206, 268);
+      ctxC.quadraticCurveTo(196, 232, 224, 212);
+      ctxC.quadraticCurveTo(260, 206, 294, 220);
+      ctxC.quadraticCurveTo(306, 265, 290, 352);
+      ctxC.quadraticCurveTo(298, 420, 294, 480);
+      ctxC.closePath();
+      ctxC.fill();
+      // Subtle striped dhoti drapery lower register (cream lime & muted red)
+      ctxC.fillStyle = 'rgba(176,148,118,0.52)';
+      ctxC.beginPath();
+      ctxC.moveTo(192, 480);
+      ctxC.quadraticCurveTo(192, 392, 212, 356);
+      ctxC.lineTo(290, 358);
+      ctxC.quadraticCurveTo(298, 412, 294, 480);
+      ctxC.closePath();
+      ctxC.fill();
+      ctxC.strokeStyle = 'rgba(128,64,46,0.45)';
+      ctxC.lineWidth = 4;
+      for (let sy = 382; sy < 476; sy += 22) {
+        ctxC.beginPath();
+        ctxC.moveTo(196, sy);
+        ctxC.quadraticCurveTo(246, sy + 10, 292, sy - 4);
+        ctxC.stroke();
+      }
+      // Curved right arm holding slender blue lotus (padma)
+      ctxC.strokeStyle = 'rgba(156,112,74,0.82)';
+      ctxC.lineWidth = 22;
+      ctxC.beginPath();
+      ctxC.moveTo(212, 232);
+      ctxC.quadraticCurveTo(166, 276, 174, 238);
+      ctxC.stroke();
+      ctxC.strokeStyle = 'rgba(72,96,62,0.75)';
+      ctxC.lineWidth = 4;
+      ctxC.beginPath();
+      ctxC.moveTo(174, 248);
+      ctxC.quadraticCurveTo(156, 206, 162, 168);
+      ctxC.stroke();
+      // Blue lotus blossom (lapis mineral blue!)
+      ctxC.fillStyle = 'rgba(78,108,148,0.82)';
+      for (let p = -2; p <= 2; p++) {
+        ctxC.save();
+        ctxC.translate(162, 166);
+        ctxC.rotate(p * 0.42);
+        ctxC.beginPath();
+        ctxC.ellipse(0, -14, 7, 15, 0, 0, Math.PI * 2);
+        ctxC.fill();
+        ctxC.restore();
+      }
+      // Pearl yajnopavita (sacred thread) & jeweled necklace
+      ctxC.strokeStyle = 'rgba(218,200,168,0.7)';
+      ctxC.lineWidth = 3.5;
+      ctxC.beginPath();
+      ctxC.moveTo(216, 218);
+      ctxC.quadraticCurveTo(246, 292, 286, 344);
+      ctxC.stroke();
+      ctxC.beginPath();
+      ctxC.arc(252, 218, 28, 0.25, Math.PI - 0.25);
+      ctxC.stroke();
+
+      // Tilted serene head & tall jeweled mukuta crown
+      ctxC.fillStyle = 'rgba(168,122,82,0.86)';
+      ctxC.beginPath();
+      ctxC.ellipse(250, 172, 28, 36, -0.14, 0, Math.PI * 2);
+      ctxC.fill();
+      // Delicate dark umber brow, downcast eyes & hair curls
+      ctxC.strokeStyle = 'rgba(42,26,18,0.68)';
+      ctxC.lineWidth = 2.4;
+      ctxC.beginPath(); ctxC.moveTo(230, 162); ctxC.quadraticCurveTo(238, 156, 246, 162); ctxC.stroke();
+      ctxC.beginPath(); ctxC.moveTo(254, 160); ctxC.quadraticCurveTo(263, 154, 270, 159); ctxC.stroke();
+      ctxC.fillStyle = 'rgba(38,24,18,0.78)';
+      ctxC.beginPath();
+      ctxC.ellipse(238, 167, 4.5, 2.2, -0.1, 0, Math.PI * 2);
+      ctxC.ellipse(262, 165, 4.5, 2.2, -0.1, 0, Math.PI * 2);
+      ctxC.fill();
+      // Ornate crown with muted lapis & gold mineral highlights
+      ctxC.fillStyle = 'rgba(176,142,84,0.82)';
+      ctxC.beginPath();
+      ctxC.moveTo(222, 148);
+      ctxC.lineTo(234, 98);
+      ctxC.lineTo(252, 86);
+      ctxC.lineTo(270, 98);
+      ctxC.lineTo(278, 144);
+      ctxC.closePath();
+      ctxC.fill();
+      ctxC.fillStyle = 'rgba(72,98,134,0.75)';
+      ctxC.fillRect(243, 114, 16, 16);
+
+      // Authentic plaster flaking, smoke patina & fine crackle lines
+      for (let i = 0; i < 46; i++) {
+        ctxC.fillStyle = i % 3 === 0 ? 'rgba(44,34,27,0.44)' : 'rgba(66,52,42,0.3)';
+        ctxC.beginPath();
+        ctxC.ellipse(rng() * size, rng() * size, 6 + rng() * 24, 4 + rng() * 14, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      const pGrad = ctxC.createLinearGradient(0, 0, 0, size);
+      pGrad.addColorStop(0, 'rgba(28,19,14,0.52)');
+      pGrad.addColorStop(0.25, 'rgba(28,19,14,0.0)');
+      pGrad.addColorStop(0.82, 'rgba(28,19,14,0.0)');
+      pGrad.addColorStop(1, 'rgba(30,22,16,0.55)');
+      ctxC.fillStyle = pGrad;
+      ctxC.fillRect(0, 0, size, size);
+      normalStrength = 1.0;
+      break;
+    }
+
+    case 'ajantaVajrapani': {
+      // Historically inspired aged-plaster fresco of Bodhisattva Vajrapani (Cave 1 rear-right)
+      ctxC.fillStyle = '#574334';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 120; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 24 + rng() * 88;
+        const rh = 20 + rng() * 64;
+        const k = rng();
+        ctxC.fillStyle =
+          k < 0.34
+            ? 'rgba(62,74,98,0.22)'
+            : k < 0.66
+              ? 'rgba(112,72,50,0.22)'
+              : k < 0.86
+                ? 'rgba(72,84,64,0.2)'
+                : 'rgba(54,42,36,0.26)';
+        ctxC.beginPath();
+        ctxC.ellipse(rx, ry, rw * 0.5, rh * 0.5, (rng() - 0.5) * 0.7, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      ctxC.strokeStyle = 'rgba(128,72,48,0.6)';
+      ctxC.lineWidth = 10;
+      ctxC.strokeRect(8, 8, size - 16, size - 16);
+      ctxC.strokeStyle = 'rgba(176,144,96,0.45)';
+      ctxC.lineWidth = 2.5;
+      ctxC.strokeRect(16, 16, size - 32, size - 32);
+
+      // Soft arched nimbus glow
+      const vNimb = ctxC.createRadialGradient(256, 164, 18, 256, 164, 82);
+      vNimb.addColorStop(0, 'rgba(182,138,84,0.34)');
+      vNimb.addColorStop(0.7, 'rgba(124,84,56,0.14)');
+      vNimb.addColorStop(1, 'rgba(124,84,56,0.0)');
+      ctxC.fillStyle = vNimb;
+      ctxC.beginPath();
+      ctxC.arc(256, 164, 82, 0, Math.PI * 2);
+      ctxC.fill();
+
+      // Secondary faded attendant left
+      ctxC.fillStyle = 'rgba(126,96,68,0.44)';
+      ctxC.beginPath();
+      ctxC.ellipse(112, 246, 24, 30, -0.1, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxC.beginPath();
+      ctxC.moveTo(78, 468);
+      ctxC.quadraticCurveTo(88, 320, 112, 276);
+      ctxC.quadraticCurveTo(142, 320, 152, 468);
+      ctxC.closePath();
+      ctxC.fill();
+
+      // Deeper burnt-umber / ochre regal body of Vajrapani
+      ctxC.fillStyle = 'rgba(132,88,58,0.82)';
+      ctxC.beginPath();
+      ctxC.moveTo(202, 480);
+      ctxC.quadraticCurveTo(194, 360, 210, 258);
+      ctxC.quadraticCurveTo(206, 224, 232, 210);
+      ctxC.quadraticCurveTo(272, 206, 306, 222);
+      ctxC.quadraticCurveTo(320, 272, 304, 356);
+      ctxC.quadraticCurveTo(314, 424, 308, 480);
+      ctxC.closePath();
+      ctxC.fill();
+      // Royal Indian-red & ochre dhoti sash
+      ctxC.fillStyle = 'rgba(146,72,50,0.62)';
+      ctxC.beginPath();
+      ctxC.moveTo(202, 480);
+      ctxC.lineTo(212, 358);
+      ctxC.lineTo(304, 358);
+      ctxC.lineTo(308, 480);
+      ctxC.closePath();
+      ctxC.fill();
+      // Jeweled gold collar & waist girdle
+      ctxC.strokeStyle = 'rgba(196,158,92,0.72)';
+      ctxC.lineWidth = 6;
+      ctxC.beginPath();
+      ctxC.arc(258, 220, 32, 0.25, Math.PI - 0.25);
+      ctxC.stroke();
+      ctxC.fillStyle = 'rgba(192,154,88,0.68)';
+      ctxC.fillRect(212, 352, 92, 12);
+
+      // Right arm holding stylized vajra thunderbolt at chest
+      ctxC.strokeStyle = 'rgba(132,88,58,0.86)';
+      ctxC.lineWidth = 22;
+      ctxC.beginPath();
+      ctxC.moveTo(298, 234);
+      ctxC.quadraticCurveTo(342, 286, 316, 306);
+      ctxC.stroke();
+      ctxC.strokeStyle = 'rgba(204,174,108,0.88)';
+      ctxC.lineWidth = 6;
+      ctxC.beginPath();
+      ctxC.moveTo(316, 272);
+      ctxC.lineTo(316, 336);
+      ctxC.stroke();
+      ctxC.beginPath();
+      ctxC.moveTo(304, 284); ctxC.lineTo(316, 268); ctxC.lineTo(328, 284);
+      ctxC.moveTo(304, 324); ctxC.lineTo(316, 340); ctxC.lineTo(328, 324);
+      ctxC.stroke();
+
+      // Head & tall regal jeweled crown
+      ctxC.fillStyle = 'rgba(142,96,64,0.88)';
+      ctxC.beginPath();
+      ctxC.ellipse(258, 168, 29, 36, 0.1, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxC.strokeStyle = 'rgba(36,22,14,0.72)';
+      ctxC.lineWidth = 2.6;
+      ctxC.beginPath(); ctxC.moveTo(238, 158); ctxC.quadraticCurveTo(246, 152, 254, 158); ctxC.stroke();
+      ctxC.beginPath(); ctxC.moveTo(262, 158); ctxC.quadraticCurveTo(271, 152, 279, 158); ctxC.stroke();
+      ctxC.fillStyle = 'rgba(32,18,12,0.8)';
+      ctxC.beginPath();
+      ctxC.ellipse(246, 164, 4.5, 2.2, 0.08, 0, Math.PI * 2);
+      ctxC.ellipse(270, 164, 4.5, 2.2, 0.08, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxC.fillStyle = 'rgba(186,148,82,0.85)';
+      ctxC.beginPath();
+      ctxC.moveTo(226, 144);
+      ctxC.lineTo(238, 86);
+      ctxC.lineTo(258, 72);
+      ctxC.lineTo(278, 86);
+      ctxC.lineTo(288, 144);
+      ctxC.closePath();
+      ctxC.fill();
+      ctxC.fillStyle = 'rgba(138,66,46,0.8)';
+      ctxC.fillRect(249, 108, 18, 18);
+
+      for (let i = 0; i < 48; i++) {
+        ctxC.fillStyle = i % 3 === 0 ? 'rgba(42,32,24,0.44)' : 'rgba(66,50,40,0.32)';
+        ctxC.beginPath();
+        ctxC.ellipse(rng() * size, rng() * size, 6 + rng() * 24, 4 + rng() * 14, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      const vGrad = ctxC.createLinearGradient(0, 0, 0, size);
+      vGrad.addColorStop(0, 'rgba(28,19,14,0.52)');
+      vGrad.addColorStop(0.24, 'rgba(28,19,14,0.0)');
+      vGrad.addColorStop(0.82, 'rgba(28,19,14,0.0)');
+      vGrad.addColorStop(1, 'rgba(30,22,16,0.55)');
+      ctxC.fillStyle = vGrad;
+      ctxC.fillRect(0, 0, size, size);
+      normalStrength = 1.0;
+      break;
+    }
+
+    case 'ajantaJataka': {
+      // Multi-register Buddhist Jataka narrative fresco: palace pavilions, processions, lotus pool (NO circular medallions!)
+      ctxC.fillStyle = '#6b513e';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Aged lime plaster patches
+      for (let i = 0; i < 160; i++) {
+        const k = rng();
+        ctxC.fillStyle =
+          k < 0.28
+            ? 'rgba(138,78,52,0.2)'
+            : k < 0.56
+              ? 'rgba(164,128,78,0.18)'
+              : k < 0.8
+                ? 'rgba(78,94,68,0.2)'
+                : 'rgba(62,48,38,0.24)';
+        ctxC.beginPath();
+        ctxC.ellipse(rng() * size, rng() * size, 20 + rng() * 54, 12 + rng() * 34, (rng() - 0.5) * 0.5, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      // Two horizontal narrative frieze bands separated by slender ochre-red architectural rules
+      const regLines = [26, 248, 482];
+      for (const ry of regLines) {
+        ctxC.fillStyle = 'rgba(76,38,26,0.68)';
+        ctxC.fillRect(0, ry, size, 10);
+        ctxC.fillStyle = 'rgba(182,148,96,0.52)';
+        ctxC.fillRect(0, ry + 3, size, 2);
+      }
+
+      // Upper register: Palace pavilion columns, eaves & seated royal court silhouettes
+      ctxC.fillStyle = 'rgba(92,58,42,0.62)';
+      ctxC.fillRect(46, 72, 168, 14);
+      ctxC.fillRect(306, 82, 152, 12);
+      for (const px of [58, 126, 198, 320, 382, 444]) {
+        ctxC.fillStyle = 'rgba(166,132,90,0.48)';
+        ctxC.fillRect(px, 86, 12, 152);
+      }
+      const upperFigs = [92, 162, 256, 352, 416];
+      upperFigs.forEach((fx, idx) => {
+        ctxC.fillStyle = idx % 2 === 0 ? 'rgba(154,106,68,0.65)' : 'rgba(104,116,84,0.58)';
+        ctxC.beginPath();
+        ctxC.ellipse(fx, 152 + (idx % 2) * 8, 12, 16, 0, 0, Math.PI * 2);
+        ctxC.fill();
+        ctxC.beginPath();
+        ctxC.moveTo(fx - 20, 238);
+        ctxC.quadraticCurveTo(fx - 16, 182, fx, 170);
+        ctxC.quadraticCurveTo(fx + 16, 182, fx + 20, 238);
+        ctxC.closePath();
+        ctxC.fill();
+      });
+
+      // Lower register: Procession with stylized royal elephant silhouette & lotus pond
+      ctxC.fillStyle = 'rgba(66,86,92,0.38)';
+      ctxC.fillRect(28, 418, size - 56, 54);
+      // Elephant silhouette carrying canopy
+      ctxC.fillStyle = 'rgba(148,136,120,0.56)';
+      ctxC.beginPath();
+      ctxC.ellipse(152, 362, 48, 32, 0, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxC.fillRect(114, 380, 18, 46);
+      ctxC.fillRect(140, 382, 16, 44);
+      ctxC.fillRect(172, 380, 18, 46);
+      ctxC.beginPath();
+      ctxC.moveTo(194, 352);
+      ctxC.quadraticCurveTo(222, 366, 208, 408);
+      ctxC.lineTo(196, 408);
+      ctxC.quadraticCurveTo(206, 374, 188, 368);
+      ctxC.closePath();
+      ctxC.fill();
+      ctxC.fillStyle = 'rgba(138,68,48,0.6)';
+      ctxC.fillRect(128, 316, 46, 24);
+      // Narrative walking figures toward palace pavilion
+      for (const fx of [268, 316, 366, 422, 468]) {
+        ctxC.fillStyle = fx % 2 === 0 ? 'rgba(162,116,74,0.62)' : 'rgba(128,74,52,0.58)';
+        ctxC.beginPath();
+        ctxC.ellipse(fx, 330, 11, 14, 0, 0, Math.PI * 2);
+        ctxC.fill();
+        ctxC.beginPath();
+        ctxC.moveTo(fx - 15, 422);
+        ctxC.quadraticCurveTo(fx - 12, 358, fx, 344);
+        ctxC.quadraticCurveTo(fx + 14, 358, fx + 15, 422);
+        ctxC.closePath();
+        ctxC.fill();
+      }
+      // Flaking lime plaster & soot aging
+      for (let i = 0; i < 42; i++) {
+        ctxC.fillStyle = 'rgba(46,35,28,0.38)';
+        ctxC.beginPath();
+        ctxC.ellipse(rng() * size, rng() * size, 8 + rng() * 22, 5 + rng() * 14, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      normalStrength = 1.05;
+      break;
+    }
+
+    case 'ajantaCeilingCoffer': {
+      // Authentic Cave 1 painted geometric structural beam & diamond/scroll coffer bay (NO identical circular rosettes!)
+      ctxC.fillStyle = '#4e392b';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#7c7c7c';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Outer structural umber beam border
+      ctxC.strokeStyle = '#332319';
+      ctxC.lineWidth = 28;
+      ctxC.strokeRect(14, 14, size - 28, size - 28);
+      ctxB.strokeStyle = '#d8d8d8';
+      ctxB.lineWidth = 28;
+      ctxB.strokeRect(14, 14, size - 28, size - 28);
+
+      // Painted stepped inner mineral border bands (Indian red, ochre, muted terre-verte)
+      ctxC.fillStyle = '#6c3f30';
+      ctxC.fillRect(36, 36, size - 72, size - 72);
+      ctxC.strokeStyle = '#a88450';
+      ctxC.lineWidth = 4;
+      ctxC.strokeRect(46, 46, size - 92, size - 92);
+
+      ctxC.fillStyle = '#444e3c';
+      ctxC.fillRect(72, 72, size - 144, size - 144);
+      // Stepped diamond geometric inlay (no circular rosette!)
+      ctxC.fillStyle = '#7a4b36';
+      ctxC.beginPath();
+      ctxC.moveTo(size / 2, 86);
+      ctxC.lineTo(size - 86, size / 2);
+      ctxC.lineTo(size / 2, size - 86);
+      ctxC.lineTo(86, size / 2);
+      ctxC.closePath();
+      ctxC.fill();
+      ctxC.strokeStyle = '#b48f58';
+      ctxC.lineWidth = 5;
+      ctxC.stroke();
+
+      // Inner muted cross-square with delicate foliage scroll lines
+      ctxC.fillStyle = '#5a4636';
+      ctxC.fillRect(size / 2 - 74, size / 2 - 74, 148, 148);
+      ctxC.strokeStyle = '#a6824e';
+      ctxC.lineWidth = 3;
+      ctxC.strokeRect(size / 2 - 64, size / 2 - 64, 128, 128);
+      // Diagonal diamond center motif
+      ctxC.fillStyle = '#8b5e3c';
+      ctxC.beginPath();
+      ctxC.moveTo(size / 2, size / 2 - 46);
+      ctxC.lineTo(size / 2 + 46, size / 2);
+      ctxC.lineTo(size / 2, size / 2 + 46);
+      ctxC.lineTo(size / 2 - 46, size / 2);
+      ctxC.closePath();
+      ctxC.fill();
+      // Subtle stylized scroll chevrons along corner bands
+      ctxC.strokeStyle = 'rgba(188,154,102,0.52)';
+      ctxC.lineWidth = 3;
+      for (const [cx, cy] of [[104, 104], [size - 104, 104], [104, size - 104], [size - 104, size - 104]]) {
+        ctxC.strokeRect(cx - 18, cy - 18, 36, 36);
+        ctxC.beginPath();
+        ctxC.moveTo(cx - 18, cy); ctxC.lineTo(cx, cy - 18); ctxC.lineTo(cx + 18, cy); ctxC.lineTo(cx, cy + 18);
+        ctxC.closePath();
+        ctxC.stroke();
+      }
+      // Smoke patina & aged plaster mottling
+      for (let i = 0; i < 64; i++) {
+        ctxC.fillStyle = i % 2 === 0 ? 'rgba(34,24,18,0.22)' : 'rgba(142,114,82,0.12)';
+        ctxC.beginPath();
+        ctxC.ellipse(rng() * size, rng() * size, 16 + rng() * 44, 12 + rng() * 32, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      normalStrength = 1.25;
+      break;
+    }
+
+    case 'elephantaBasalt': {
+      // Authentic weathered Gharapuri Island volcanic basalt: mottled charcoal-brown, stratified ledges,
+      // fine vertical cooling fractures & monsoon patina — zero circular ornaments or brick grids.
+      ctxC.fillStyle = '#47403a';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Broad organic volcanic mineral patches (no harsh tiling shapes)
+      for (let i = 0; i < 280; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 28 + rng() * 120;
+        const rh = 14 + rng() * 52;
+        const p = rng();
+        ctxC.fillStyle =
+          p < 0.32
+            ? 'rgba(54,48,43,0.32)'
+            : p < 0.62
+              ? 'rgba(84,74,64,0.24)'
+              : p < 0.84
+                ? 'rgba(62,60,57,0.24)'
+                : 'rgba(62,68,48,0.16)';
+        ctxC.beginPath();
+        ctxC.ellipse(rx, ry, rw * 0.5, rh * 0.5, (rng() - 0.5) * 0.3, 0, Math.PI * 2);
+        ctxC.fill();
+        const bv = Math.floor(78 + rng() * 102);
+        ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.28)`;
+        ctxB.beginPath();
+        ctxB.ellipse(rx, ry, rw * 0.48, rh * 0.48, (rng() - 0.5) * 0.3, 0, Math.PI * 2);
+        ctxB.fill();
+      }
+      // Subtle low-contrast horizontal geological bedding (natural Deccan trap strata, no wire-like lines)
+      for (let i = 0; i < 16; i++) {
+        let x = rng() * size * 0.4;
+        let y = rng() * size;
+        const len = 130 + rng() * 260;
+        ctxC.strokeStyle = `rgba(34,29,25,${0.12 + rng() * 0.10})`;
+        ctxC.lineWidth = 2.6 + rng() * 3.8;
+        ctxB.strokeStyle = 'rgba(92,92,92,0.34)';
+        ctxB.lineWidth = 4.2;
+        ctxC.beginPath(); ctxB.beginPath();
+        ctxC.moveTo(x, y); ctxB.moveTo(x, y);
+        for (let s = 1; s <= 7; s++) {
+          x += len / 7;
+          y += (rng() - 0.5) * 12;
+          ctxC.lineTo(x, y); ctxB.lineTo(x, y);
+        }
+        ctxC.stroke(); ctxB.stroke();
+      }
+      // Soft organic monsoon mineral seepage gradients (no harsh rectangular bars)
+      for (let i = 0; i < 24; i++) {
+        const sx = rng() * size;
+        const sy = rng() * size;
+        const rx = 8 + rng() * 18;
+        const ry = 42 + rng() * 110;
+        ctxC.fillStyle = rng() < 0.68 ? 'rgba(34,30,26,0.11)' : 'rgba(66,68,54,0.08)';
+        ctxC.beginPath();
+        ctxC.ellipse(sx, sy, rx, ry, (rng() - 0.5) * 0.14, 0, Math.PI * 2);
+        ctxC.fill();
+      }
+      // Restrained weathered hairline cooling seams (subtle, never repetitive scratches)
+      for (let i = 0; i < 10; i++) {
+        let fx = rng() * size;
+        const fy = rng() * size * 0.5;
+        const fh = 55 + rng() * 140;
+        ctxC.strokeStyle = 'rgba(28,24,20,0.16)';
+        ctxC.lineWidth = 1.0 + rng() * 1.1;
+        ctxB.strokeStyle = 'rgba(72,72,72,0.32)';
+        ctxB.lineWidth = 1.8;
+        ctxC.beginPath(); ctxB.beginPath();
+        ctxC.moveTo(fx, fy); ctxB.moveTo(fx, fy);
+        for (let s = 1; s <= 5; s++) {
+          fx += (rng() - 0.5) * 18;
+          const ny = fy + (fh * s) / 5;
+          ctxC.lineTo(fx, ny); ctxB.lineTo(fx, ny);
+        }
+        ctxC.stroke(); ctxB.stroke();
+      }
+      // Fine crystalline volcanic basalt speckle
+      for (let i = 0; i < 1100; i++) {
+        const l = rng() > 0.48 ? 92 + rng() * 28 : 40 + rng() * 22;
+        ctxC.fillStyle = `rgba(${l | 0},${(l - 3) | 0},${(l - 6) | 0},0.11)`;
+        ctxC.fillRect(rng() * size, rng() * size, 1, 1);
+      }
+      normalStrength = 2.6;
+      break;
+    }
+
+    case 'elephantaCarved': {
+      // Restrained hand-chiseled monolithic rock-cut basalt for Elephanta pillars, jambs & shrine walls.
+      // ZERO repeating circles, ZERO ashlar mortar courses!
+      ctxC.fillStyle = '#62564a';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Soft natural tonal clouding across carved stone faces
+      for (let i = 0; i < 240; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 32 + rng() * 110;
+        const rh = 24 + rng() * 84;
+        const p = rng();
+        ctxC.fillStyle =
+          p < 0.35
+            ? 'rgba(78,68,58,0.2)'
+            : p < 0.7
+              ? 'rgba(118,104,88,0.16)'
+              : 'rgba(54,47,41,0.2)';
+        ctxC.beginPath();
+        ctxC.ellipse(rx, ry, rw * 0.5, rh * 0.5, (rng() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctxC.fill();
+        const bv = Math.floor(100 + rng() * 56);
+        ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.2)`;
+        ctxB.beginPath();
+        ctxB.ellipse(rx, ry, rw * 0.45, rh * 0.45, (rng() - 0.5) * 0.6, 0, Math.PI * 2);
+        ctxB.fill();
+      }
+      // Subtle diagonal mason's chisel-dressing marks
+      for (let i = 0; i < 650; i++) {
+        const cx = rng() * size;
+        const cy = rng() * size;
+        const ang = 0.25 + (rng() - 0.5) * 0.3;
+        const len = 6 + rng() * 12;
+        ctxC.strokeStyle = rng() > 0.5 ? 'rgba(36,30,24,0.18)' : 'rgba(156,140,122,0.12)';
+        ctxC.lineWidth = 1.0;
+        ctxC.beginPath();
+        ctxC.moveTo(cx, cy);
+        ctxC.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        ctxC.stroke();
+        ctxB.strokeStyle = rng() > 0.5 ? 'rgba(60,60,60,0.28)' : 'rgba(185,185,185,0.22)';
+        ctxB.lineWidth = 1.2;
+        ctxB.beginPath();
+        ctxB.moveTo(cx, cy);
+        ctxB.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        ctxB.stroke();
+      }
+      // Occasional hairline age fissures
+      for (let i = 0; i < 16; i++) {
+        let fx = rng() * size;
+        let fy = rng() * size;
+        ctxC.strokeStyle = 'rgba(26,21,17,0.34)';
+        ctxC.lineWidth = 0.9 + rng() * 1.1;
+        ctxB.strokeStyle = 'rgba(38,38,38,0.58)';
+        ctxB.lineWidth = 1.8;
+        ctxC.beginPath(); ctxB.beginPath();
+        ctxC.moveTo(fx, fy); ctxB.moveTo(fx, fy);
+        for (let s = 0; s < 5; s++) {
+          fx += (rng() - 0.5) * 34;
+          fy += (rng() - 0.5) * 34;
+          ctxC.lineTo(fx, fy); ctxB.lineTo(fx, fy);
+        }
+        ctxC.stroke(); ctxB.stroke();
+      }
+      // Fine crystalline rock dust grain
+      for (let i = 0; i < 950; i++) {
+        const l = rng() > 0.5 ? 142 + rng() * 32 : 52 + rng() * 28;
+        ctxC.fillStyle = `rgba(${l | 0},${(l - 6) | 0},${(l - 12) | 0},0.18)`;
+        ctxC.fillRect(rng() * size, rng() * size, 1.8, 1.8);
+      }
+      normalStrength = 1.55;
+      break;
+    }
+
+    case 'elephantaSculpt': {
+      // Smooth hand-rubbed sculptural basalt with warm patina for Trimurti & Shiva high-reliefs.
+      // Zero circles, zero lines, subtle tactile mineral grain so carved 3D contours catch light cleanly.
+      ctxC.fillStyle = '#847565';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 200; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 36 + rng() * 124;
+        const rh = 30 + rng() * 100;
+        const p = rng();
+        ctxC.fillStyle =
+          p < 0.38
+            ? 'rgba(104,90,76,0.18)'
+            : p < 0.72
+              ? 'rgba(154,138,118,0.16)'
+              : 'rgba(72,62,54,0.16)';
+        ctxC.beginPath();
+        ctxC.ellipse(rx, ry, rw * 0.5, rh * 0.5, rng() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+        const bv = Math.floor(110 + rng() * 36);
+        ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.14)`;
+        ctxB.beginPath();
+        ctxB.ellipse(rx, ry, rw * 0.45, rh * 0.45, rng() * Math.PI, 0, Math.PI * 2);
+        ctxB.fill();
+      }
+      // Subtle weathered pitting & warm mineral speckles
+      for (let i = 0; i < 1100; i++) {
+        const px = rng() * size;
+        const py = rng() * size;
+        const d = rng() > 0.45;
+        ctxC.fillStyle = d ? 'rgba(54,44,36,0.16)' : 'rgba(186,168,144,0.14)';
+        ctxC.fillRect(px, py, 1.5, 1.5);
+        ctxB.fillStyle = d ? 'rgba(90,90,90,0.18)' : 'rgba(165,165,165,0.14)';
+        ctxB.fillRect(px, py, 1.5, 1.5);
+      }
+      // Delicate rare hairline weathering cracks
+      for (let i = 0; i < 8; i++) {
+        let fx = rng() * size;
+        let fy = rng() * size;
+        ctxC.strokeStyle = 'rgba(42,34,28,0.28)';
+        ctxC.lineWidth = 0.8;
+        ctxB.strokeStyle = 'rgba(55,55,55,0.42)';
+        ctxB.lineWidth = 1.2;
+        ctxC.beginPath(); ctxB.beginPath();
+        ctxC.moveTo(fx, fy); ctxB.moveTo(fx, fy);
+        for (let s = 0; s < 4; s++) {
+          fx += (rng() - 0.5) * 32;
+          fy += (rng() - 0.5) * 32;
+          ctxC.lineTo(fx, fy); ctxB.lineTo(fx, fy);
+        }
+        ctxC.stroke(); ctxB.stroke();
+      }
+      normalStrength = 0.95;
       break;
     }
   }

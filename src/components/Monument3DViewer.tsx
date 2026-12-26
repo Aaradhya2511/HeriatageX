@@ -22,6 +22,7 @@ import {
 import { MonumentAssetEntry } from '../data/heritage/types.ts';
 import { buildProceduralMonument, disposeObject3D } from './three/proceduralModels.ts';
 import { getAjantaPresets, getAjantaInteriorLights } from './three/ajantaModel.ts';
+import { getElephantaPresets, getElephantaInteriorLights } from './three/elephantaModel.ts';
 import { applyTextureAnisotropy, getContactShadowTexture } from './three/textures.ts';
 
 export type ViewerRenderMode = 'solid' | 'wireframe' | 'massing';
@@ -196,10 +197,11 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     scene.background = new THREE.Color(0x1f1916);
     const isCSMT = asset.proceduralModelId === 'csmt-mumbai';
     const isAjanta = asset.proceduralModelId === 'ajanta-caves';
+    const isElephanta = asset.proceduralModelId === 'elephanta-caves';
     scene.fog = new THREE.Fog(
       0x1f1916,
-      isCSMT ? 82 : isAjanta ? 95 : 34,
-      isCSMT ? 175 : isAjanta ? 220 : 78
+      isCSMT ? 82 : isAjanta ? 95 : isElephanta ? 85 : 34,
+      isCSMT ? 175 : isAjanta ? 220 : isElephanta ? 195 : 78
     );
 
     // Studio IBL environment so marble, gold leaf, copper finials & water gleam naturally
@@ -220,7 +222,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       36,
       (container.clientWidth || 640) / (container.clientHeight || 420),
       0.1,
-      isAjanta ? 280 : isCSMT ? 220 : 160
+      isAjanta ? 280 : isElephanta ? 240 : isCSMT ? 220 : 160
     );
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -323,26 +325,40 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
           ajantaLights.push(pl);
         });
       }
+      if (isElephanta) {
+        const specs = getElephantaInteriorLights(ajantaShift);
+        specs.forEach((ls) => {
+          const pl = new THREE.PointLight(ls.color, ls.intensity, ls.distance, 1.7);
+          pl.position.set(...ls.position);
+          scene.add(pl);
+          ajantaLights.push(pl);
+        });
+      }
       const ajantaDefault = isAjanta ? getAjantaPresets(ajantaShift).iso : null;
+      const elephantaDefault = isElephanta ? getElephantaPresets(ajantaShift).iso : null;
 
       const defaultCamPos = isCSMT
         ? new THREE.Vector3(-29.5, 16.5, 37.5)
         : ajantaDefault
           ? new THREE.Vector3(...ajantaDefault.position)
-          : new THREE.Vector3(
-              center.x + dist * 0.76,
-              center.y + dist * 0.54,
-              center.z + dist * 0.94
-            );
+          : elephantaDefault
+            ? new THREE.Vector3(...elephantaDefault.position)
+            : new THREE.Vector3(
+                center.x + dist * 0.76,
+                center.y + dist * 0.54,
+                center.z + dist * 0.94
+              );
       const defaultTarget = isCSMT
         ? new THREE.Vector3(0, 5.2, 0.2)
         : ajantaDefault
           ? new THREE.Vector3(...ajantaDefault.target)
-          : new THREE.Vector3(center.x, center.y * 0.85, center.z);
+          : elephantaDefault
+            ? new THREE.Vector3(...elephantaDefault.target)
+            : new THREE.Vector3(center.x, center.y * 0.85, center.z);
 
       camera.position.copy(defaultCamPos);
       controls.target.copy(defaultTarget);
-      controls.minDistance = isAjanta ? 1.4 : Math.max(2.5, maxDim * (isCSMT ? 0.25 : 0.42));
+      controls.minDistance = isAjanta || isElephanta ? 1.4 : Math.max(2.5, maxDim * (isCSMT ? 0.25 : 0.42));
       controls.maxDistance = Math.max(26, maxDim * 3.2);
       controls.update();
 
@@ -495,6 +511,12 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       | 'cave26'
       | 'chaitya'
       | 'vihara'
+      | 'trimurti'
+      | 'trimurti-detail'
+      | 'mandapa'
+      | 'lingam'
+      | 'umamaheshvara'
+      | 'sculptures'
   ) => {
     const ctx = sceneObjRef.current;
     if (!ctx) return;
@@ -533,6 +555,12 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     } else if (asset.proceduralModelId === 'ajanta-caves') {
       const shift = ctx.modelGroup ? ctx.modelGroup.position.clone() : new THREE.Vector3();
       const presets = getAjantaPresets(shift);
+      const picked = presets[view] ?? presets.iso;
+      nextPos.set(...picked.position);
+      nextTarget.set(...picked.target);
+    } else if (asset.proceduralModelId === 'elephanta-caves') {
+      const shift = ctx.modelGroup ? ctx.modelGroup.position.clone() : new THREE.Vector3();
+      const presets = getElephantaPresets(shift);
       const picked = presets[view] ?? presets.iso;
       nextPos.set(...picked.position);
       nextTarget.set(...picked.target);
@@ -691,11 +719,25 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
                     ['chaitya', 'Chaitya'],
                     ['vihara', 'Vihara'],
                   ] as const)
-                : ([
-                    ['front', 'Front'],
-                    ['side', 'Side'],
-                    ['iso', 'Iso'],
-                  ] as const)
+                : asset.proceduralModelId === 'elephanta-caves'
+                  ? ([
+                      ['front', 'Overview'],
+                      ['iso', 'Iso'],
+                      ['side', 'Side'],
+                      ['rear', 'Rear'],
+                      ['cave1', 'Cave 1'],
+                      ['trimurti', 'Trimurti'],
+                      ['trimurti-detail', 'Faces'],
+                      ['mandapa', 'Mandapa'],
+                      ['lingam', 'Lingam'],
+                      ['umamaheshvara', 'Kailasa'],
+                      ['sculptures', 'Sculptures'],
+                    ] as const)
+                  : ([
+                      ['front', 'Front'],
+                      ['side', 'Side'],
+                      ['iso', 'Iso'],
+                    ] as const)
             ).map(([key, label]) => (
               <button
                 key={key}

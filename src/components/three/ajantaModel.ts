@@ -1019,52 +1019,366 @@ function makeSeatedBuddha(
   return g;
 }
 
-/** Sculpted reclining Mahaparinirvana Buddha relief panel (Cave 26 left aisle). */
-function makeMahaparinirvanaRelief(stoneMat: THREE.Material, recessMat: THREE.Material, haloMat: THREE.Material): THREE.Group {
+/** Varied historically informed Cave 1 Vihara pillar (square -> chamfered octagonal -> 16-fluted, NO puffy ball caps). */
+function makeViharaPillar(
+  height: number,
+  radius: number,
+  stoneMat: THREE.Material,
+  darkMat: THREE.Material,
+  variant: 0 | 1 | 2 | 3
+): THREE.Group {
   const g = new THREE.Group();
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(4.15, 1.48, 0.2), recessMat);
-  frame.position.set(0, 0.74, -0.08);
-  g.add(frame);
-  const couch = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.36, 0.46), stoneMat);
-  couch.position.set(0, 0.18, 0.08);
-  g.add(couch);
-  // Folded cloth pillow
-  const pillow = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.4, 10), stoneMat);
-  pillow.rotation.x = Math.PI / 2;
-  pillow.position.set(-1.46, 0.49, 0.1);
-  g.add(pillow);
-  // Halo behind reclining head
-  const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 16), haloMat);
-  halo.rotation.x = Math.PI / 2;
-  halo.position.set(-1.18, 0.68, -0.02);
-  g.add(halo);
-  // Serene head + ushnisha
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), stoneMat);
-  head.scale.set(1.06, 0.92, 0.94);
-  head.position.set(-1.18, 0.65, 0.12);
-  g.add(head);
-  // Elongated draped torso & legs tapering softly toward feet
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.26, 1.55, 12), stoneMat);
-  torso.rotation.z = Math.PI / 2;
-  torso.scale.set(1.0, 1.0, 0.74);
-  torso.position.set(-0.2, 0.58, 0.11);
-  g.add(torso);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.21, 1.15, 12), stoneMat);
-  legs.rotation.z = Math.PI / 2;
-  legs.scale.set(1.0, 1.0, 0.72);
-  legs.position.set(1.1, 0.53, 0.11);
-  g.add(legs);
-  // Right hand tucked beneath cheek, left arm along side
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.055, 1.35, 8), stoneMat);
-  arm.rotation.z = Math.PI / 2;
-  arm.position.set(-0.1, 0.66, 0.27);
-  g.add(arm);
-  // Sculpted mourning disciples along base frieze
-  for (let i = 0; i < 7; i++) {
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.34 + (i % 2) * 0.05, 6), stoneMat);
-    f.position.set(-1.5 + i * 0.5, 0.17, 0.3);
-    g.add(f);
+  // Stepped square moulded plinth base
+  const baseLow = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.05, height * 0.08, radius * 3.05), darkMat);
+  baseLow.position.y = height * 0.04;
+  g.add(baseLow);
+  const baseUp = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.55, height * 0.07, radius * 2.55), stoneMat);
+  baseUp.position.y = height * 0.115;
+  g.add(baseUp);
+
+  if (variant === 3) {
+    // Heavy corner structural pier: square -> chamfered octagonal block -> carved collar -> square upper
+    const low = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.35, height * 0.34, radius * 2.35), stoneMat);
+    low.position.y = height * 0.32;
+    g.add(low);
+    const mid = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.18, radius * 1.24, height * 0.24, 8), stoneMat);
+    mid.rotation.y = Math.PI / 8;
+    mid.position.y = height * 0.61;
+    g.add(mid);
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.5, height * 0.07, radius * 2.5), darkMat);
+    collar.position.y = height * 0.765;
+    g.add(collar);
+  } else {
+    // Lower sturdy square shaft block
+    const lowH = variant === 1 ? 0.28 : 0.23;
+    const lowShaft = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.18, height * lowH, radius * 2.18), stoneMat);
+    lowShaft.position.y = height * (0.15 + lowH * 0.5);
+    g.add(lowShaft);
+
+    const bandY = height * (0.15 + lowH);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.34, height * 0.035, radius * 2.34), darkMat);
+    band.position.y = bandY + height * 0.017;
+    g.add(band);
+
+    // Mid shaft: alternating 8-sided chamfered vs 16-sided fluted authentic Cave 1 profile
+    const midSegs = variant === 1 ? 8 : 16;
+    const midStart = bandY + height * 0.035;
+    const midH = height * 0.78 - midStart;
+    const midShaft = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.96, radius * 1.06, midH, midSegs), stoneMat);
+    midShaft.position.y = midStart + midH * 0.5;
+    if (midSegs === 8) midShaft.rotation.y = Math.PI / 8;
+    g.add(midShaft);
+
+    // Subtle recessed carved vertical ribs on inner sanctuary & veranda fluted shafts (no round balls!)
+    if (variant === 0 || variant === 2) {
+      const fluteN = 8;
+      for (let f = 0; f < fluteN; f++) {
+        const ang = (f / fluteN) * Math.PI * 2;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.14, midH * 0.88, radius * 0.14), darkMat);
+        rib.position.set(Math.cos(ang) * radius * 0.98, midStart + midH * 0.5, Math.sin(ang) * radius * 0.98);
+        rib.rotation.y = -ang;
+        g.add(rib);
+      }
+    }
+
+    // Crisp faceted necking & shallow carved lotus-collar capital (NO bloated spherical ball!)
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.18, radius * 0.98, height * 0.06, 8), darkMat);
+    neck.rotation.y = Math.PI / 8;
+    neck.position.y = height * 0.81;
+    g.add(neck);
+    const cushion = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 1.38, radius * 1.24, height * 0.065, variant === 2 ? 12 : 8),
+      stoneMat
+    );
+    cushion.position.y = height * 0.872;
+    g.add(cushion);
   }
+
+  // Carved stepped bracket abacus & subtle taranga roll corbel arms
+  const abacus = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.15, height * 0.055, radius * 2.45), stoneMat);
+  abacus.position.y = height * 0.92;
+  g.add(abacus);
+  const bracket = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.85, height * 0.06, radius * 2.2), darkMat);
+  bracket.position.y = height * 0.97;
+  g.add(bracket);
+  if (variant === 0 || variant === 2) {
+    [-1, 1].forEach((s) => {
+      const corbel = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.58, height * 0.075, radius * 1.65), stoneMat);
+      corbel.position.set(s * radius * 1.98, height * 0.925, 0);
+      corbel.rotation.z = s * 0.28;
+      g.add(corbel);
+    });
+  }
+  return g;
+}
+
+/** Sturdy authentic Cave 26 Chaitya pillar (monolithic octagonal shaft + faceted lotus collar + bracket). */
+function makeChaityaPillar(
+  height: number,
+  radius: number,
+  stoneMat: THREE.Material,
+  darkMat: THREE.Material
+): THREE.Group {
+  const g = new THREE.Group();
+  const baseStep1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.95, height * 0.09, radius * 2.95), darkMat);
+  baseStep1.position.y = height * 0.045;
+  g.add(baseStep1);
+  const baseStep2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.48, height * 0.08, radius * 2.48), stoneMat);
+  baseStep2.position.y = height * 0.13;
+  g.add(baseStep2);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.0, radius * 1.12, height * 0.58, 8), stoneMat);
+  shaft.rotation.y = Math.PI / 8;
+  shaft.position.y = height * 0.46;
+  g.add(shaft);
+
+  // Subtle carved horizontal band near upper shaft (understated stone chisel edge, zero rings/balls)
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.06, height * 0.045, 8), darkMat);
+  collar.rotation.y = Math.PI / 8;
+  collar.position.y = height * 0.72;
+  g.add(collar);
+
+  const lotusCap = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.44, radius * 1.12, height * 0.1, 8), stoneMat);
+  lotusCap.rotation.y = Math.PI / 8;
+  lotusCap.position.y = height * 0.8;
+  g.add(lotusCap);
+
+  const abacus = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.1, height * 0.07, radius * 2.6), darkMat);
+  abacus.position.y = height * 0.885;
+  g.add(abacus);
+  const beamSeat = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.6, height * 0.08, radius * 2.25), stoneMat);
+  beamSeat.position.y = height * 0.96;
+  g.add(beamSeat);
+  return g;
+}
+
+/** Add stepped Dharmachakra wheel & deer motif frieze on Cave 1 Buddha's lion-throne pedestal. */
+function addDharmachakraPlinthDetails(buddhaGrp: THREE.Group, scale: number, stoneMat: THREE.Material, haloMat: THREE.Material) {
+  const wy = 0.21 * scale;
+  const wz = 0.43 * scale;
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.115 * scale, 0.024 * scale, 8, 18), haloMat);
+  wheel.position.set(0, wy, wz);
+  buddhaGrp.add(wheel);
+  // Subtle wheel spokes
+  for (let sp = 0; sp < 4; sp++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.21 * scale, 0.016 * scale, 0.018 * scale), haloMat);
+    spoke.position.set(0, wy, wz);
+    spoke.rotation.z = (sp / 4) * Math.PI;
+    buddhaGrp.add(spoke);
+  }
+  [-0.29, 0.29].forEach((dx) => {
+    const deer = new THREE.Mesh(new THREE.BoxGeometry(0.19 * scale, 0.12 * scale, 0.08 * scale), stoneMat);
+    deer.position.set(dx * scale, 0.17 * scale, wz);
+    buddhaGrp.add(deer);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.055 * scale, 0.09 * scale, 0.06 * scale), stoneMat);
+    neck.position.set((dx > 0 ? dx - 0.075 : dx + 0.075) * scale, 0.25 * scale, wz);
+    neck.rotation.z = dx > 0 ? 0.22 : -0.22;
+    buddhaGrp.add(neck);
+    const deerHead = new THREE.Mesh(new THREE.BoxGeometry(0.075 * scale, 0.055 * scale, 0.06 * scale), stoneMat);
+    deerHead.position.set((dx > 0 ? dx - 0.1 : dx + 0.1) * scale, 0.29 * scale, wz);
+    buddhaGrp.add(deerHead);
+  });
+}
+
+/** Monumental sculpted reclining Mahaparinirvana Buddha relief integrated into Cave 26 left aisle basalt wall. */
+function makeMahaparinirvanaRelief(
+  stoneMat: THREE.Material,
+  recessMat: THREE.Material,
+  darkMat: THREE.Material,
+  haloMat: THREE.Material
+): THREE.Group {
+  const g = new THREE.Group();
+  // Deep recessed rock-cut architectural shrine niche + flanking carved pilasters + cornice
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(4.65, 2.08, 0.22), darkMat);
+  backPanel.position.set(0, 1.04, -0.09);
+  g.add(backPanel);
+  const topCornice = new THREE.Mesh(new THREE.BoxGeometry(4.85, 0.2, 0.46), recessMat);
+  topCornice.position.set(0, 2.06, 0.04);
+  g.add(topCornice);
+  // Subtle recessed upper stone relief ledge anchoring celestial figures (NO floating blocks!)
+  const celLedge = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.09, 0.16), recessMat);
+  celLedge.position.set(0, 1.62, 0.04);
+  g.add(celLedge);
+  const celBackBand = new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.34, 0.08), darkMat);
+  celBackBand.position.set(0, 1.82, 0.01);
+  g.add(celBackBand);
+  [-2.28, 2.28].forEach((px) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.04, 0.4), recessMat);
+    pil.position.set(px, 1.02, 0.02);
+    g.add(pil);
+  });
+
+  // Sculpted Kushinagara Sal trees with organic clustered carved-stone canopies curving gently inward
+  [-1.92, 1.88].forEach((tx) => {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.115, 1.48, 8), recessMat);
+    trunk.position.set(tx, 0.88, 0.09);
+    trunk.rotation.z = tx < 0 ? -0.13 : 0.13;
+    g.add(trunk);
+    // Layered sculpted stone leaf clusters instead of flat rectangular planks
+    const cOffsets: [number, number, number, number, number][] = [
+      [tx < 0 ? tx + 0.14 : tx - 0.14, 1.56, 0.11, 0.34, 0.18],
+      [tx < 0 ? tx + 0.34 : tx - 0.34, 1.66, 0.1, 0.28, 0.16],
+      [tx < 0 ? tx - 0.04 : tx + 0.04, 1.68, 0.09, 0.26, 0.16],
+    ];
+    cOffsets.forEach(([cx, cy, cz, sx, sy]) => {
+      const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), recessMat);
+      lobe.scale.set(sx, sy, 0.13);
+      lobe.position.set(cx, cy, cz);
+      g.add(lobe);
+    });
+  });
+
+  // Stepped sculpted stone couch (mancha) with carved cloth valance + low grounded disciple plinth
+  const floorStep = new THREE.Mesh(new THREE.BoxGeometry(4.24, 0.1, 0.66), darkMat);
+  floorStep.position.set(0, 0.05, 0.2);
+  g.add(floorStep);
+  const couchBase = new THREE.Mesh(new THREE.BoxGeometry(4.05, 0.3, 0.5), recessMat);
+  couchBase.position.set(0, 0.25, 0.12);
+  g.add(couchBase);
+  const couchTop = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.11, 0.54), stoneMat);
+  couchTop.position.set(0, 0.44, 0.12);
+  g.add(couchTop);
+
+  // Carved bolster pillow supporting serene head
+  const pillow = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.42, 12), stoneMat);
+  pillow.rotation.x = Math.PI / 2;
+  pillow.position.set(-1.56, 0.61, 0.14);
+  g.add(pillow);
+  // Subtle circular halo recessed behind head
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 18), haloMat);
+  halo.rotation.x = Math.PI / 2;
+  halo.position.set(-1.26, 0.84, 0.02);
+  g.add(halo);
+
+  // Reclining Buddha figure in authentic right-side Mahaparinirvana posture
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), stoneMat);
+  head.scale.set(1.06, 0.92, 0.94);
+  head.position.set(-1.24, 0.82, 0.16);
+  g.add(head);
+  const ush = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), stoneMat);
+  ush.position.set(-1.44, 0.9, 0.16);
+  g.add(ush);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), stoneMat);
+  shoulders.scale.set(0.85, 0.96, 0.78);
+  shoulders.position.set(-0.92, 0.76, 0.16);
+  g.add(shoulders);
+  // Gently curved draped torso with hugging robe-drape contour rings (NO protruding ladder bars!)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 1.56, 14), stoneMat);
+  torso.rotation.z = Math.PI / 2;
+  torso.scale.set(1.0, 1.0, 0.76);
+  torso.position.set(-0.22, 0.73, 0.15);
+  g.add(torso);
+  for (let pf = 0; pf < 4; pf++) {
+    const tR = 0.255 - pf * 0.012;
+    const drape = new THREE.Mesh(new THREE.TorusGeometry(tR, 0.018, 6, 16, Math.PI * 0.9), recessMat);
+    drape.rotation.y = Math.PI / 2;
+    drape.rotation.x = -0.35;
+    drape.scale.set(0.78, 1.0, 1.0);
+    drape.position.set(-0.66 + pf * 0.3, 0.73, 0.16);
+    g.add(drape);
+  }
+  // Tapered draped legs & resting feet
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.24, 14), stoneMat);
+  legs.rotation.z = Math.PI / 2;
+  legs.scale.set(1.0, 1.0, 0.74);
+  legs.position.set(1.06, 0.66, 0.15);
+  g.add(legs);
+  const feet = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), stoneMat);
+  feet.position.set(1.68, 0.66, 0.16);
+  g.add(feet);
+  // Right-side resting upper arm hugging contour of torso
+  const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 1.12, 8), stoneMat);
+  leftArm.rotation.z = Math.PI / 2;
+  leftArm.position.set(-0.26, 0.89, 0.22);
+  g.add(leftArm);
+
+  // Base frieze: 8 grounded kneeling/seated mourning disciples (sculpted draped bases + connected shoulders & heads!)
+  for (let i = 0; i < 8; i++) {
+    const dx = -1.68 + i * 0.48;
+    const seated = i % 2 === 0;
+    const bodyH = seated ? 0.24 : 0.31;
+    const lean = i < 4 ? -0.09 : 0.09;
+    // Lower draped robe base seated firmly on floorStep
+    const lap = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.115, 0.1, 7), stoneMat);
+    lap.position.set(dx, 0.14, 0.38);
+    g.add(lap);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, bodyH, 7), stoneMat);
+    body.position.set(dx, 0.19 + bodyH * 0.5, 0.38);
+    body.rotation.z = lean;
+    g.add(body);
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.086, 8, 6), stoneMat);
+    sh.scale.set(1.15, 0.55, 0.85);
+    sh.position.set(dx - lean * 0.12, 0.19 + bodyH, 0.38);
+    g.add(sh);
+    const dHead = new THREE.Mesh(new THREE.SphereGeometry(0.066, 8, 6), stoneMat);
+    dHead.position.set(dx - lean * 0.22, 0.19 + bodyH + 0.075, 0.38);
+    g.add(dHead);
+  }
+
+  // Grounded carved celestial relief silhouettes seated cleanly along the upper cornice ledge
+  for (let c = 0; c < 4; c++) {
+    const cx = -1.05 + c * 0.7;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.1), recessMat);
+    base.position.set(cx, 1.72, 0.06);
+    g.add(base);
+    const bust = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), stoneMat);
+    bust.scale.set(1.1, 0.8, 0.7);
+    bust.position.set(cx, 1.81, 0.07);
+    g.add(bust);
+  }
+  return g;
+}
+
+/** Framed narrative sculptural relief panel echoing Mara's Temptation (Cave 26 right aisle). */
+function makeMaraTemptationRelief(
+  stoneMat: THREE.Material,
+  recessMat: THREE.Material,
+  darkMat: THREE.Material,
+  haloMat: THREE.Material
+): THREE.Group {
+  const g = new THREE.Group();
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(3.25, 1.85, 0.18), darkMat);
+  backing.position.set(0, 0.925, -0.08);
+  g.add(backing);
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.18, 0.36), recessMat);
+  cornice.position.set(0, 1.84, 0.02);
+  g.add(cornice);
+  [-1.56, 1.56].forEach((px) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.82, 0.32), recessMat);
+    pil.position.set(px, 0.91, 0.01);
+    g.add(pil);
+  });
+  const ledge = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.24, 0.34), recessMat);
+  ledge.position.set(0, 0.12, 0.04);
+  g.add(ledge);
+  // Subtle arched halo canopy niche behind the central meditating Buddha
+  const innerArch = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 6, 18, Math.PI), recessMat);
+  innerArch.position.set(0, 0.96, 0.06);
+  g.add(innerArch);
+  // Central calm meditating Buddha flanked by connected sculpted attendant relief figures (NO detached bowling-pin heads!)
+  const med = makeSeatedBuddha(0.76, stoneMat, haloMat, recessMat, false);
+  med.position.set(0, 0.24, 0.12);
+  g.add(med);
+  [-1.08, -0.68, 0.68, 1.08].forEach((fx, i) => {
+    const figH = i === 1 || i === 2 ? 0.84 : 0.72;
+    const baseSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, figH * 0.45, 7), stoneMat);
+    baseSkirt.position.set(fx, 0.24 + figH * 0.225, 0.1);
+    g.add(baseSkirt);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.072, figH * 0.45, 7), stoneMat);
+    torso.position.set(fx, 0.24 + figH * 0.65, 0.1);
+    g.add(torso);
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), stoneMat);
+    sh.scale.set(1.18, 0.56, 0.76);
+    sh.position.set(fx, 0.24 + figH * 0.88, 0.1);
+    g.add(sh);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 0.08, 6), stoneMat);
+    neck.position.set(fx, 0.24 + figH * 0.95, 0.1);
+    g.add(neck);
+    const fHead = new THREE.Mesh(new THREE.SphereGeometry(0.078, 8, 6), stoneMat);
+    fHead.scale.set(0.92, 1.08, 0.9);
+    fHead.position.set(fx, 0.24 + figH * 1.05, 0.1);
+    g.add(fHead);
+  });
   return g;
 }
 
@@ -1108,6 +1422,12 @@ interface SharedMats {
   ceiling: THREE.MeshStandardMaterial;
   buddhaStone: THREE.MeshStandardMaterial;
   haloGold: THREE.MeshStandardMaterial;
+  // Dedicated Cave 1 & Cave 26 mineral-pigment materials (zero impact on other caves!)
+  agedPlaster: THREE.MeshStandardMaterial;
+  padmapani: THREE.MeshStandardMaterial;
+  vajrapani: THREE.MeshStandardMaterial;
+  jataka: THREE.MeshStandardMaterial;
+  ceilingCoffer: THREE.MeshStandardMaterial;
 }
 
 function caveLocalWidth(spec: CaveSpec): number {
@@ -1129,52 +1449,102 @@ function addRockFramingButtresses(g: THREE.Group, w: number, h: number, darkRock
   g.add(topLip);
 }
 
-// ---------- HERO 1: Cave 1 — Richly Carved Mahayana Vihara ----------
+// ---------- HERO 1: Cave 1 — Historically Accurate Mahayana Vihara ----------
 function buildCave1Vihara(spec: CaveSpec, mats: SharedMats): THREE.Group {
   const g = new THREE.Group();
   const w = caveLocalWidth(spec);
   const h = spec.openingH;
   const d = spec.depth;
 
-  addChamberShell(g, w - 0.1, h - 0.08, d, mats.mural, mats.floorStone, mats.ceiling);
+  // Use raw weathered lime-plaster wall shell & dark basalt floor/dado (NO repetitive circular mural tile!)
+  addChamberShell(g, w - 0.1, h - 0.08, d, mats.agedPlaster, mats.floorStone, mats.agedPlaster);
   addRockFramingButtresses(g, w, h, mats.darkRock);
 
-  // Recessed layered entablature + sculptural kirtimukha-inspired frieze band
-  const entab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.44, 0.8), mats.carved);
+  // Dark weathered basalt lower wall dado plinth grounding all interior walls
+  const dadoH = 0.42;
+  [-1, 1].forEach((s) => {
+    const sideDado = new THREE.Mesh(new THREE.BoxGeometry(0.14, dadoH, d - 0.2), mats.darkRock);
+    sideDado.position.set(s * (w / 2 - 0.1), dadoH / 2, -d / 2);
+    g.add(sideDado);
+  });
+  const rearDado = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, dadoH, 0.14), mats.darkRock);
+  rearDado.position.set(0, dadoH / 2, -d + 0.08);
+  g.add(rearDado);
+
+  // Varied carved rock-cut ceiling bays separated by structural basalt beams (NO repetitive rosette grid!)
+  const beamPositionsX = [-w * 0.28, w * 0.28];
+  const beamPositionsZ = [-1.4, -3.1, -4.85, -d + 0.55];
+  beamPositionsX.forEach((bx) => {
+    const lb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, d - 0.35), mats.darkRock);
+    lb.position.set(bx, h - 0.12, -d / 2 - 0.05);
+    g.add(lb);
+  });
+  beamPositionsZ.forEach((bz) => {
+    const tb = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.22, 0.22), mats.darkRock);
+    tb.position.set(0, h - 0.12, bz);
+    g.add(tb);
+  });
+  // Alternating geometric diamond-scroll coffer panels & smoked aged-plaster bays
+  const zBays = [
+    [-2.25, 1.5],
+    [-3.98, 1.56],
+    [-5.75, 1.6],
+  ];
+  const xBays = [
+    [-w * 0.38, w * 0.2],
+    [0, w * 0.52],
+    [w * 0.38, w * 0.2],
+  ];
+  zBays.forEach(([bz, bl], zi) => {
+    xBays.forEach(([bx, bw], xi) => {
+      const useCoffer = (xi === 1) || (zi === 1);
+      const bayGeo = new THREE.PlaneGeometry(bw, bl);
+      bayGeo.rotateX(Math.PI / 2);
+      const bay = new THREE.Mesh(bayGeo, useCoffer ? mats.ceilingCoffer : mats.agedPlaster);
+      bay.position.set(bx, h - 0.11, bz);
+      bay.userData.skipAutoUV = true;
+      g.add(bay);
+    });
+  });
+
+  // Authentic varied horizontal architrave & central low chaitya-gable crest (no repetitive dentil blocks!)
+  const entab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.44, 0.8), mats.darkRock);
   entab.position.set(0, h - 0.2, -0.18);
   g.add(entab);
-  const frieze = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.26, 0.18), mats.warmCarved);
-  frieze.position.set(0, h - 0.28, 0.22);
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, 0.12, 0.32), mats.carved);
+  cornice.position.set(0, h - 0.16, 0.18);
+  g.add(cornice);
+  const frieze = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, 0.22, 0.2), mats.warmCarved);
+  frieze.position.set(0, h - 0.32, 0.2);
   g.add(frieze);
-  // Subtle miniature chaitya-arch relief dentils across the frieze
-  for (let i = -3; i <= 3; i++) {
-    const dent = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.12), mats.darkRock);
-    dent.position.set(i * (w * 0.115), h - 0.3, 0.3);
-    g.add(dent);
-  }
+  // Subtle central sculpted narrative lintel plaque breaking the horizontal line
+  const centerPlaque = new THREE.Mesh(new THREE.BoxGeometry(w * 0.24, 0.28, 0.24), mats.carved);
+  centerPlaque.position.set(0, h - 0.3, 0.24);
+  g.add(centerPlaque);
 
   // Distinct carved wing-cell chapels flanking the recessed veranda
   [-1, 1].forEach((s) => {
     const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, h - 0.2, 0.9), mats.carved);
     wing.position.set(s * (w / 2 - 0.24), (h - 0.2) / 2, -0.35);
     g.add(wing);
-    const wingCap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.65), mats.warmCarved);
+    const wingCap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.65), mats.darkRock);
     wingCap.position.set(s * (w / 2 - 0.26), h - 0.56, -0.05);
     g.add(wingCap);
   });
 
-  // 4-pillar recessed carved front veranda colonnade with lotus brackets
-  [-w * 0.31, -w * 0.105, w * 0.105, w * 0.31].forEach((px) => {
-    const p = makeCarvedPillar(h - 0.4, 0.11, mats.warmCarved, mats.carved, 'lotus');
+  // 4-pillar veranda colonnade with authentic fluted square-to-octagonal-to-bracket Cave 1 profiles
+  [-w * 0.31, -w * 0.105, w * 0.105, w * 0.31].forEach((px, idx) => {
+    const variant = (idx === 0 || idx === 3 ? 1 : 0) as 0 | 1 | 2 | 3;
+    const p = makeViharaPillar(h - 0.4, 0.11, mats.warmCarved, mats.carved, variant);
     p.position.set(px, 0, -0.18);
     p.castShadow = true;
     g.add(p);
   });
 
-  // Recessed porch partition wall with ornate central doorway & stone-framed side windows
+  // Recessed porch partition wall with 3-tier stepped rock-cut doorway & stone-mullioned windows
   const partY = h - 0.42;
   [-1, 1].forEach((s) => {
-    const pw = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, partY, 0.22), mats.carved);
+    const pw = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, partY, 0.22), mats.agedPlaster);
     pw.position.set(s * (w * 0.31), partY / 2, -1.35);
     g.add(pw);
     const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.9, 0.24), mats.warmCarved);
@@ -1183,7 +1553,6 @@ function buildCave1Vihara(spec: CaveSpec, mats: SharedMats): THREE.Group {
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.7, 0.27), mats.darkRock);
     win.position.set(s * (w * 0.31), 1.35, -1.34);
     g.add(win);
-    // Carved stone lattice mullion bars across veranda windows
     const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.7, 0.29), mats.carved);
     mullV.position.set(s * (w * 0.31), 1.35, -1.34);
     g.add(mullV);
@@ -1191,61 +1560,124 @@ function buildCave1Vihara(spec: CaveSpec, mats: SharedMats): THREE.Group {
     mullH.position.set(s * (w * 0.31), 1.35, -1.34);
     g.add(mullH);
   });
-  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 0.88, 0.26), mats.warmCarved);
+  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(w * 0.38, 0.88, 0.28), mats.carved);
   doorHeader.position.set(0, partY - 0.44, -1.35);
   g.add(doorHeader);
+  const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.16, 0.36), mats.warmCarved);
+  doorLintel.position.set(0, 1.98, -1.28);
+  g.add(doorLintel);
   [-0.58, 0.58].forEach((dx) => {
-    const df = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.94, 0.32), mats.warmCarved);
-    df.position.set(dx, 0.97, -1.3);
-    g.add(df);
+    const dfOuter = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.98, 0.28), mats.carved);
+    dfOuter.position.set(dx, 0.99, -1.34);
+    g.add(dfOuter);
+    const dfInner = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.88, 0.34), mats.warmCarved);
+    dfInner.position.set(dx < 0 ? dx + 0.08 : dx - 0.08, 0.94, -1.29);
+    g.add(dfInner);
   });
 
-  // Inner 20-pillar hypostyle courtyard
+  // Inner hypostyle courtyard with VARIED documented Cave 1 column profiles
   for (let i = 0; i < 4; i++) {
     const pz = -2.2 - i * 0.92;
     [-w * 0.28, w * 0.28].forEach((px) => {
-      const col = makeCarvedPillar(h - 0.14, 0.092, mats.warmCarved, mats.carved, 'lotus');
+      const v: 0 | 1 | 2 | 3 = i === 0 || i === 3 ? 3 : 1;
+      const col = makeViharaPillar(h - 0.18, 0.095, mats.warmCarved, mats.carved, v);
       col.position.set(px, 0, pz);
       g.add(col);
     });
   }
   [-w * 0.12, w * 0.12].forEach((px) => {
-    const fc = makeCarvedPillar(h - 0.14, 0.092, mats.warmCarved, mats.carved, 'lotus');
+    const fc = makeViharaPillar(h - 0.18, 0.092, mats.warmCarved, mats.carved, 0);
     fc.position.set(px, 0, -2.2);
     g.add(fc);
-    const bc = makeCarvedPillar(h - 0.14, 0.092, mats.warmCarved, mats.carved, 'lotus');
+    const bc = makeViharaPillar(h - 0.18, 0.096, mats.warmCarved, mats.carved, 2);
     bc.position.set(px, 0, -4.96);
     g.add(bc);
   });
 
-  // Carved stone-framed monk cell doorways lining inner aisle walls
+  // Carved stone-framed monk cell doorways + Jataka narrative fresco panels lining BOTH inner aisle walls
   [-1, 1].forEach((s) => {
+    const innerFaceX = s * (w / 2 - 0.12);
     for (let c = 0; c < 3; c++) {
-      const cz = -2.3 - c * 1.15;
-      const cellFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.52, 0.8), mats.carved);
-      cellFrame.position.set(s * (w / 2 - 0.14), 0.76, cz);
+      const cz = -2.35 - c * 1.25;
+      const cellFrame = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.54, 0.78), mats.carved);
+      cellFrame.position.set(s * (w / 2 - 0.14), 0.77, cz);
       g.add(cellFrame);
-      const cell = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.32, 0.6), mats.darkRock);
+      const cell = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.32, 0.56), mats.darkRock);
       cell.position.set(s * (w / 2 - 0.15), 0.66, cz);
       g.add(cell);
     }
+    // Two large framed Jataka narrative mural panels placed BETWEEN & ABOVE monk-cell bays (1:1 UV!)
+    const jPanels: [number, number, number, number][] = [
+      [-2.98, 1.98, 0.62, 1.1],
+      [-4.22, 1.98, 0.62, 1.1],
+      [-5.65, 1.55, 1.15, 1.85],
+    ];
+    jPanels.forEach(([pz, py, pw, ph]) => {
+      const jpGeo = new THREE.PlaneGeometry(pw, ph);
+      jpGeo.rotateY(s < 0 ? Math.PI / 2 : -Math.PI / 2);
+      const jp = new THREE.Mesh(jpGeo, mats.jataka);
+      jp.position.set(innerFaceX - s * 0.04, py, pz);
+      jp.userData.skipAutoUV = true;
+      g.add(jp);
+    });
   });
 
-  // Flanking mineral-pigment Bodhisattva-inspired mural panels (evocative Padmapani/Vajrapani)
-  [-0.95, 0.95].forEach((mx) => {
-    const mf = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.02, 0.08), mats.mural);
-    mf.position.set(mx, 1.24, -5.5);
-    g.add(mf);
+  // FAMOUS CAVE 1 BODHISATTVA MURALS cleanly flanking central shrine doorway (Padmapani left, Vajrapani right!)
+  // Positioned outside shrineLintel (x in [±1.10, ±2.02]) with clean plaster margins on inner wall (±2.17)
+  const muralGeo = new THREE.PlaneGeometry(0.92, 1.96);
+  const padmaMesh = new THREE.Mesh(muralGeo, mats.padmapani);
+  padmaMesh.position.set(-1.56, 1.48, -d + 0.31);
+  padmaMesh.userData.skipAutoUV = true;
+  g.add(padmaMesh);
+  const vajraMesh = new THREE.Mesh(muralGeo, mats.vajrapani);
+  vajraMesh.position.set(1.56, 1.48, -d + 0.31);
+  vajraMesh.userData.skipAutoUV = true;
+  g.add(vajraMesh);
+  // Subtle recessed dark-stone plaster frames around Padmapani & Vajrapani
+  [-1.56, 1.56].forEach((mx) => {
+    const mBack = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.06, 0.08), mats.darkRock);
+    mBack.position.set(mx, 1.48, -d + 0.25);
+    g.add(mBack);
   });
 
-  const shrineBack = new THREE.Mesh(new THREE.BoxGeometry(1.92, h - 0.3, 0.2), mats.carved);
-  shrineBack.position.set(0, (h - 0.3) / 2, -d + 0.28);
-  g.add(shrineBack);
-  const shrineRecess = new THREE.Mesh(new THREE.BoxGeometry(1.52, h - 0.68, 0.22), mats.darkRock);
-  shrineRecess.position.set(0, (h - 0.68) / 2 + 0.12, -d + 0.32);
+  // Integrated rock-cut garbhagriha shrine doorway + flanking dvarapala guardian relief pilasters
+  const shrineOuter = new THREE.Mesh(new THREE.BoxGeometry(1.94, h - 0.16, 0.36), mats.carved);
+  shrineOuter.position.set(0, (h - 0.16) / 2, -d + 0.24);
+  g.add(shrineOuter);
+  const shrineRecess = new THREE.Mesh(new THREE.BoxGeometry(1.44, h - 0.56, 0.42), mats.darkRock);
+  shrineRecess.position.set(0, (h - 0.56) / 2 + 0.08, -d + 0.28);
   g.add(shrineRecess);
-  const buddha = makeSeatedBuddha(1.22, mats.buddhaStone, mats.haloGold, mats.haloGold, false);
-  buddha.position.set(0, 0.0, -d + 0.96);
+  const shrineLintel = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.22, 0.52), mats.warmCarved);
+  shrineLintel.position.set(0, h - 0.46, -d + 0.34);
+  g.add(shrineLintel);
+  // Raised stepped sanctum threshold dais lifting Buddha's Dharmachakra wheel & deer cleanly above approach line
+  const threshold = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.22, 1.18), mats.darkRock);
+  threshold.position.set(0, 0.11, -d + 0.88);
+  g.add(threshold);
+  // Subtle carved dvarapala guardian relief silhouettes flanking the shrine jambs
+  [-0.86, 0.86].forEach((gx) => {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, h - 0.52, 0.44), mats.warmCarved);
+    jamb.position.set(gx, (h - 0.52) / 2, -d + 0.32);
+    g.add(jamb);
+    const guardPed = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), mats.darkRock);
+    guardPed.position.set(gx, 0.29, -d + 0.56);
+    g.add(guardPed);
+    const guardBody = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.09, 0.82, 7), mats.buddhaStone);
+    guardBody.position.set(gx, 0.77, -d + 0.58);
+    g.add(guardBody);
+    const guardSh = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 6), mats.buddhaStone);
+    guardSh.scale.set(1.18, 0.55, 0.78);
+    guardSh.position.set(gx, 1.16, -d + 0.58);
+    g.add(guardSh);
+    const guardHead = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mats.buddhaStone);
+    guardHead.position.set(gx, 1.29, -d + 0.58);
+    g.add(guardHead);
+  });
+
+  // Grounded Dharmachakrapravartana seated Buddha shrine figure seated cleanly on the raised sanctum dais
+  const buddha = makeSeatedBuddha(1.18, mats.buddhaStone, mats.haloGold, mats.haloGold, false);
+  addDharmachakraPlinthDetails(buddha, 1.18, mats.warmCarved, mats.haloGold);
+  buddha.position.set(0, 0.22, -d + 0.94);
   g.add(buddha);
   return g;
 }
@@ -1359,106 +1791,241 @@ function buildCave16Vihara(spec: CaveSpec, mats: SharedMats): THREE.Group {
   return g;
 }
 
-// ---------- HERO 4: Cave 26 — SHOWCASE APSIDAL CHAITYA-GRIHA ----------
+// ---------- HERO 4: Cave 26 — AUTHENTIC APSIDAL CHAITYA-GRIHA ----------
 function buildCave26Chaitya(spec: CaveSpec, mats: SharedMats): THREE.Group {
   const g = new THREE.Group();
   const w = caveLocalWidth(spec);
   const h = spec.openingH;
   const d = spec.depth;
 
-  addChamberShell(g, w - 0.08, h - 0.1, d, mats.mural, mats.floorStone, mats.darkRock);
+  // Use raw weathered lime-plaster wall shell & dark basalt vault backdrop (zero circular tile repetition!)
+  addChamberShell(g, w - 0.08, h - 0.1, d, mats.agedPlaster, mats.floorStone, mats.darkRock);
   addRockFramingButtresses(g, w, h, mats.darkRock);
 
-  // Recessed two-tier sculpted Chaitya facade nestled INSIDE the rock alcove
+  // Recessed layered two-tier Chaitya facade carved deeply into basalt rock
   const facadeZ = -0.18;
   [-1, 1].forEach((s) => {
-    const flank = new THREE.Mesh(new THREE.BoxGeometry(w * 0.31, h, 0.72), mats.carved);
+    const flank = new THREE.Mesh(new THREE.BoxGeometry(w * 0.31, h, 0.74), mats.carved);
     flank.position.set(s * (w * 0.345), h / 2, facadeZ);
     flank.castShadow = true;
     g.add(flank);
-    // Stacked carved Buddha gavaksha relief niches framing the sun-window
-    [1.05, 2.25, 3.42].forEach((ny) => {
-      const nf = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.82, 0.2), mats.warmCarved);
-      nf.position.set(s * (w * 0.34), ny, facadeZ + 0.28);
-      g.add(nf);
-      const niche = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.22), mats.darkRock);
-      niche.position.set(s * (w * 0.34), ny, facadeZ + 0.3);
-      g.add(niche);
-      const fig = makeSeatedBuddha(0.28, mats.warmCarved, mats.haloGold, mats.carved, false);
-      fig.position.set(s * (w * 0.34), ny - 0.26, facadeZ + 0.37);
-      g.add(fig);
+    // Horizontal stepped cornice stringcourses uniting facade tiers
+    [1.82, 2.74, 4.38].forEach((sy) => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(w * 0.33, 0.1, 0.8), mats.darkRock);
+      band.position.set(s * (w * 0.345), sy, facadeZ + 0.05);
+      g.add(band);
     });
+    // Varied sculptural tiers (NOT 6 identical boxes!):
+    // Lower: Tall arched teaching/standing Buddha niche with carved side pilasters
+    const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.18, 0.22), mats.warmCarved);
+    lFrame.position.set(s * (w * 0.34), 1.05, facadeZ + 0.28);
+    g.add(lFrame);
+    const lNiche = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.98, 0.16), mats.darkRock);
+    lNiche.position.set(s * (w * 0.34), 1.02, facadeZ + 0.32);
+    g.add(lNiche);
+    const lFig = makeSeatedBuddha(0.48, mats.warmCarved, mats.haloGold, mats.carved, true);
+    lFig.position.set(s * (w * 0.34), 0.56, facadeZ + 0.48);
+    g.add(lFig);
+
+    // Middle: Horizontal carved narrative stone frieze panel framed with vertical divider mullions
+    const mFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.62, 0.22), mats.warmCarved);
+    mFrame.position.set(s * (w * 0.345), 2.28, facadeZ + 0.28);
+    g.add(mFrame);
+    const mPanel = new THREE.PlaneGeometry(0.7, 0.48);
+    const mMesh = new THREE.Mesh(mPanel, mats.jataka);
+    mMesh.position.set(s * (w * 0.345), 2.28, facadeZ + 0.4);
+    mMesh.userData.skipAutoUV = true;
+    g.add(mMesh);
+    [-0.22, 0.22].forEach((mx) => {
+      const mRib = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.04), mats.carved);
+      mRib.position.set(s * (w * 0.345) + mx, 2.28, facadeZ + 0.41);
+      g.add(mRib);
+    });
+
+    // Upper: Recessed arched gavaksha seated Buddha niche with stepped hood mould
+    const uFrame = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.96, 0.22), mats.warmCarved);
+    uFrame.position.set(s * (w * 0.34), 3.48, facadeZ + 0.28);
+    g.add(uFrame);
+    const uNiche = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.16), mats.darkRock);
+    uNiche.position.set(s * (w * 0.34), 3.42, facadeZ + 0.32);
+    g.add(uNiche);
+    const uArch = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 14, Math.PI), mats.carved);
+    uArch.position.set(s * (w * 0.34), 3.68, facadeZ + 0.39);
+    g.add(uArch);
+    const uFig = makeSeatedBuddha(0.34, mats.warmCarved, mats.haloGold, mats.carved, false);
+    uFig.position.set(s * (w * 0.34), 3.12, facadeZ + 0.48);
+    g.add(uFig);
   });
 
-  // Heavy lower carved horizontal lintel separating entrance doorway from horseshoe sun-window
-  const midSpandrel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.44, 0.42, 0.64), mats.warmCarved);
+  // Heavy lower carved horizontal lintel separating entrance doorway from monumental horseshoe sun-window
+  const midSpandrel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.44, 0.4, 0.66), mats.darkRock);
   midSpandrel.position.set(0, 2.26, facadeZ + 0.04);
   g.add(midSpandrel);
+  const midTrim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.16, 0.72), mats.warmCarved);
+  midTrim.position.set(0, 2.38, facadeZ + 0.08);
+  g.add(midTrim);
   const upperBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.42, 0.76), mats.carved);
   upperBand.position.set(0, h - 0.2, facadeZ + 0.04);
   g.add(upperBand);
 
-  // Monumental Horseshoe Gavaksha Sun-Window Arch + Double Moulding + Radial Timber-Style Ribs
+  // Monumental 3-layer Horseshoe Gavaksha Sun-Window + Apex Kudu Finial + Transom + Radial Timber-Style Ribs
   const winY = 3.04;
   const winR = 0.88;
-  const winArch = new THREE.Mesh(new THREE.TorusGeometry(winR, 0.16, 10, 28, Math.PI * 1.24), mats.warmCarved);
-  winArch.position.set(0, winY, facadeZ + 0.26);
+  const winOuter = new THREE.Mesh(new THREE.TorusGeometry(winR + 0.05, 0.11, 8, 28, Math.PI * 1.24), mats.darkRock);
+  winOuter.position.set(0, winY, facadeZ + 0.22);
+  winOuter.rotation.z = -Math.PI * 0.12;
+  g.add(winOuter);
+  const winArch = new THREE.Mesh(new THREE.TorusGeometry(winR, 0.14, 10, 28, Math.PI * 1.24), mats.warmCarved);
+  winArch.position.set(0, winY, facadeZ + 0.27);
   winArch.rotation.z = -Math.PI * 0.12;
   winArch.castShadow = true;
   g.add(winArch);
-  const winInner = new THREE.Mesh(new THREE.TorusGeometry(winR - 0.18, 0.068, 8, 22, Math.PI * 1.18), mats.carved);
-  winInner.position.set(0, winY, facadeZ + 0.22);
+  const winInner = new THREE.Mesh(new THREE.TorusGeometry(winR - 0.18, 0.06, 8, 22, Math.PI * 1.18), mats.carved);
+  winInner.position.set(0, winY, facadeZ + 0.23);
   winInner.rotation.z = -Math.PI * 0.09;
   g.add(winInner);
+  // Sculpted apex kudu finial crest crowning the horseshoe window
+  const kuduCrest = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 6), mats.warmCarved);
+  kuduCrest.position.set(0, winY + winR + 0.16, facadeZ + 0.26);
+  g.add(kuduCrest);
+  // Horizontal carved transom bar across chord
+  const transom = new THREE.Mesh(new THREE.BoxGeometry(winR * 1.72, 0.09, 0.14), mats.carved);
+  transom.position.set(0, winY - 0.12, facadeZ + 0.2);
+  g.add(transom);
   for (let s = 0; s <= 6; s++) {
     const a = 0.22 + (s / 6) * (Math.PI - 0.44);
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.052, winR * 0.74, 0.06), mats.carved);
-    spoke.position.set(Math.cos(a) * winR * 0.36, winY + Math.sin(a) * winR * 0.36 - 0.05, facadeZ + 0.18);
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.056, winR * 0.78, 0.07), mats.carved);
+    spoke.position.set(Math.cos(a) * winR * 0.38, winY + Math.sin(a) * winR * 0.38 - 0.06, facadeZ + 0.18);
     spoke.rotation.z = a - Math.PI / 2;
     g.add(spoke);
   }
 
-  // Porch pillars flanking recessed main doorway
+  // Porch pillars flanking recessed main doorway (sturdy octagonal Chaitya pillars!)
   [-w * 0.18, w * 0.18].forEach((px) => {
-    const p = makeCarvedPillar(2.12, 0.105, mats.warmCarved, mats.carved, 'pot');
+    const p = makeChaityaPillar(2.08, 0.105, mats.warmCarved, mats.carved);
     p.position.set(px, 0, facadeZ + 0.26);
     g.add(p);
   });
 
-  // Interior Barrel-Vaulted Ceiling with Rock-Cut Stone Ribs (imitating timber rafters!)
+  // Interior Barrel-Vaulted Ceiling + Squared-Profile Rock-Cut Ribs + Longitudinal Purlins + Triforium Frieze!
   const naveW = w * 0.56;
-  const vaultBaseY = 2.48;
+  const colH = 2.02;
+  const triforiumH = 0.56;
+  const vaultBaseY = colH + triforiumH;
   const vaultR = naveW * 0.52;
-  const vaultGeo = new THREE.CylinderGeometry(vaultR, vaultR, d - 0.9, 20, 1, true, 0, Math.PI);
+  const vaultLen = d - 2.35;
+  const vaultGeo = new THREE.CylinderGeometry(vaultR, vaultR, vaultLen, 22, 1, true, 0, Math.PI);
   vaultGeo.rotateZ(Math.PI / 2);
   vaultGeo.rotateY(Math.PI / 2);
-  const vaultMat = mats.warmCarved.clone();
+  const vaultMat = mats.agedPlaster.clone();
   vaultMat.side = THREE.DoubleSide;
   const vault = new THREE.Mesh(vaultGeo, vaultMat);
-  vault.position.set(0, vaultBaseY, -(d - 0.6) / 2);
+  vault.position.set(0, vaultBaseY, -0.55 - vaultLen * 0.5);
+  vault.userData.skipAutoUV = true;
   g.add(vault);
 
-  const ribCount = 11;
+  // Ribbed quarter-sphere apse semidome capping the curved rear enclosure cleanly above the stupa!
+  const domeGeo = new THREE.SphereGeometry(vaultR, 20, 12, Math.PI, Math.PI, 0, Math.PI / 2);
+  const apseDome = new THREE.Mesh(domeGeo, vaultMat);
+  apseDome.position.set(0, vaultBaseY, -d + 2.35);
+  apseDome.userData.skipAutoUV = true;
+  g.add(apseDome);
+
+  // Longitudinal stone purlin beams running full nave length (authentic timber-imitation carpentry!)
+  [0.28, 0.5, 0.72].forEach((frac) => {
+    const ang = frac * Math.PI;
+    const bx = Math.cos(ang) * (vaultR - 0.04);
+    const by = vaultBaseY + Math.sin(ang) * (vaultR - 0.04);
+    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, vaultLen + 0.1), mats.darkRock);
+    purlin.position.set(bx, by, -0.55 - vaultLen * 0.5);
+    g.add(purlin);
+  });
+
+  // Squared-profile rock-cut arched stone ribs seated cleanly onto the triforium entablature cornice
+  const ribCount = 10;
+  const ribSegs = 10;
+  const ribR = naveW * 0.5 - 0.02;
   for (let r = 0; r < ribCount; r++) {
-    const rz = -0.75 - r * ((d - 2.6) / (ribCount - 1));
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(vaultR - 0.03, 0.068, 6, 18, Math.PI), mats.carved);
-    rib.position.set(0, vaultBaseY, rz);
-    g.add(rib);
+    const rz = -0.78 - r * ((vaultLen - 0.3) / (ribCount - 1));
+    for (let s = 0; s < ribSegs; s++) {
+      const a0 = -0.05 + (s / ribSegs) * (Math.PI + 0.1);
+      const a1 = -0.05 + ((s + 1) / ribSegs) * (Math.PI + 0.1);
+      const am = (a0 + a1) * 0.5;
+      const chord = 2 * ribR * Math.sin((a1 - a0) * 0.5) * 1.1;
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(chord, 0.13, 0.12), mats.carved);
+      seg.position.set(Math.cos(am) * ribR, vaultBaseY + Math.sin(am) * ribR, rz);
+      seg.rotation.z = am - Math.PI / 2;
+      g.add(seg);
+    }
   }
+  // Radiating curved meridian ribs hugging the apse quarter-sphere semidome smoothly to the apex!
+  const apseCenterZ = -d + 2.35;
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const radR = vaultR - 0.05;
+  for (let a = 1; a <= 5; a++) {
+    const phi = (a / 6) * Math.PI;
+    const steps = 6;
+    for (let e = 0; e < steps; e++) {
+      const e0 = (e / steps) * (Math.PI / 2);
+      const e1 = ((e + 1) / steps) * (Math.PI / 2);
+      const p0 = new THREE.Vector3(
+        Math.cos(phi) * Math.cos(e0) * radR,
+        vaultBaseY + Math.sin(e0) * radR,
+        apseCenterZ - Math.sin(phi) * Math.cos(e0) * radR
+      );
+      const p1 = new THREE.Vector3(
+        Math.cos(phi) * Math.cos(e1) * radR,
+        vaultBaseY + Math.sin(e1) * radR,
+        apseCenterZ - Math.sin(phi) * Math.cos(e1) * radR
+      );
+      const dir = p1.clone().sub(p0);
+      const segLen = dir.length() * 1.08;
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.1, segLen, 0.1), mats.carved);
+      seg.position.copy(p0).add(p1).multiplyScalar(0.5);
+      seg.quaternion.setFromUnitVectors(upAxis, dir.normalize());
+      g.add(seg);
+    }
+  }
+
+  // Iconic Cave 26 TRIFORIUM sculpted frieze band running above BOTH colonnade entablatures
+  [-1, 1].forEach((s) => {
+    const entabBeam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, vaultLen + 0.25), mats.darkRock);
+    entabBeam.position.set(s * naveW * 0.5, colH + 0.08, -0.55 - vaultLen * 0.5);
+    g.add(entabBeam);
+    const trifWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, triforiumH - 0.16, vaultLen + 0.25), mats.carved);
+    trifWall.position.set(s * naveW * 0.5, colH + 0.16 + (triforiumH - 0.16) * 0.5, -0.55 - vaultLen * 0.5);
+    g.add(trifWall);
+    const topCornice = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, vaultLen + 0.25), mats.warmCarved);
+    topCornice.position.set(s * naveW * 0.5, vaultBaseY - 0.03, -0.55 - vaultLen * 0.5);
+    g.add(topCornice);
+    // Subtle carved pilaster dividers & low-relief stone panels along triforium (NO floating dark boxes!)
+    for (let t = 0; t < 7; t++) {
+      const tz = -0.85 - t * 0.78;
+      const pilDiv = new THREE.Mesh(new THREE.BoxGeometry(0.06, triforiumH - 0.2, 0.1), mats.warmCarved);
+      pilDiv.position.set(s * (naveW * 0.5 - 0.12), colH + 0.34, tz);
+      g.add(pilDiv);
+      if (t < 6) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.52), mats.darkRock);
+        panel.position.set(s * (naveW * 0.5 - 0.12), colH + 0.34, tz - 0.39);
+        g.add(panel);
+      }
+    }
+  });
 
   // Curved apsidal rear enclosure wall framing monolithic stupa
   const apse = new THREE.Mesh(
-    new THREE.CylinderGeometry(naveW * 0.58, naveW * 0.58, h - 0.25, 18, 1, true, Math.PI * 0.5, Math.PI),
+    new THREE.CylinderGeometry(naveW * 0.58, naveW * 0.58, vaultBaseY, 20, 1, true, Math.PI * 0.5, Math.PI),
     vaultMat
   );
-  apse.position.set(0, (h - 0.25) / 2, -d + 2.35);
+  apse.position.set(0, vaultBaseY * 0.5, -d + 2.35);
+  apse.userData.skipAutoUV = true;
   g.add(apse);
 
-  // Double-row colonnade separating nave from side aisles + curved apse ring columns
+  // Two coherent rows of sturdy octagonal Chaitya pillars + curved apse ring columns
   for (let i = 0; i < 6; i++) {
-    const pz = -1.0 - i * 0.96;
+    const pz = -0.95 - i * 0.92;
     [-naveW * 0.5, naveW * 0.5].forEach((px) => {
-      const col = makeCarvedPillar(vaultBaseY + 0.05, 0.1, mats.warmCarved, mats.carved, 'pot');
+      const col = makeChaityaPillar(colH, 0.105, mats.warmCarved, mats.carved);
       col.position.set(px, 0, pz);
       g.add(col);
     });
@@ -1467,51 +2034,77 @@ function buildCave26Chaitya(spec: CaveSpec, mats: SharedMats): THREE.Group {
     const ang = (a / 4) * Math.PI;
     const cx = Math.cos(ang) * (naveW * 0.5);
     const cz = -d + 2.35 - Math.sin(ang) * 1.18;
-    const col = makeCarvedPillar(vaultBaseY + 0.05, 0.095, mats.warmCarved, mats.carved, 'pot');
+    const col = makeChaityaPillar(colH, 0.095, mats.warmCarved, mats.carved);
     col.position.set(cx, 0, cz);
     g.add(col);
   }
 
-  // MONUMENTAL ROCK-CUT MONOLITHIC STUPA at the apsidal focal end
+  // MONUMENTAL ROCK-CUT MONOLITHIC STUPA at apse focal center (authentic Cave 26 proportions!)
   const stupaGrp = new THREE.Group();
   stupaGrp.position.set(0, 0, -d + 2.35);
-  const drumBase = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.05, 0.36, 22), mats.carved);
-  drumBase.position.y = 0.18;
-  stupaGrp.add(drumBase);
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.92, 1.18, 22), mats.warmCarved);
-  drum.position.y = 0.92;
+  // Stepped circular moulded base (medhi)
+  const medhiLow = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.14, 0.24, 24), mats.darkRock);
+  medhiLow.position.y = 0.12;
+  stupaGrp.add(medhiLow);
+  const medhiUp = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.04, 0.22, 24), mats.carved);
+  medhiUp.position.y = 0.35;
+  stupaGrp.add(medhiUp);
+  // Taller cylindrical drum with carved band frieze
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.94, 1.18, 24), mats.warmCarved);
+  drum.position.y = 1.05;
   stupaGrp.add(drum);
-  const corniceBand = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.055, 8, 24), mats.carved);
-  corniceBand.rotation.x = Math.PI / 2;
-  corniceBand.position.y = 1.48;
-  stupaGrp.add(corniceBand);
-  const anda = new THREE.Mesh(new THREE.SphereGeometry(0.88, 22, 14, 0, Math.PI * 2, 0, Math.PI / 2), mats.buddhaStone);
-  anda.position.y = 1.49;
+  const shoulderCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.93, 0.93, 0.1, 24), mats.darkRock);
+  shoulderCollar.position.y = 1.66;
+  stupaGrp.add(shoulderCollar);
+  // Slightly elongated hemispherical anda dome
+  const anda = new THREE.Mesh(new THREE.SphereGeometry(0.89, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), mats.buddhaStone);
+  anda.scale.set(1, 1.06, 1);
+  anda.position.y = 1.7;
   stupaGrp.add(anda);
-  const harmika = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.32, 0.58), mats.carved);
-  harmika.position.y = 2.46;
-  stupaGrp.add(harmika);
+  // Double-stepped carved harmika with vedika railing notch band
+  const harmLow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.18, 0.64), mats.darkRock);
+  harmLow.position.y = 2.68;
+  stupaGrp.add(harmLow);
+  const harmUp = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.56), mats.carved);
+  harmUp.position.y = 2.86;
+  stupaGrp.add(harmUp);
+  // Tapered 3-tier chatravali canopy
   for (let u = 0; u < 3; u++) {
-    const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.32 - u * 0.07, 0.28 - u * 0.06, 0.1, 14), mats.haloGold);
-    ch.position.y = 2.7 + u * 0.18;
+    const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.3 - u * 0.065, 0.25 - u * 0.055, 0.09, 14), mats.haloGold);
+    ch.position.y = 3.06 + u * 0.16;
     stupaGrp.add(ch);
   }
-  // Colossal seated Buddha relief set inside sculpted arch on front face of the stupa
-  const archFrame = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.07, 8, 18, Math.PI * 1.1), mats.carved);
-  archFrame.position.set(0, 0.95, 0.88);
-  archFrame.rotation.z = -Math.PI * 0.05;
+  // Recessed multi-moulded makara-torana arch shrine framing seated Pralambapadasana preaching Buddha
+  const shrineNicheBack = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.48, 0.18), mats.darkRock);
+  shrineNicheBack.position.set(0, 0.94, 0.84);
+  stupaGrp.add(shrineNicheBack);
+  [-0.48, 0.48].forEach((px) => {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.38, 0.28), mats.carved);
+    sp.position.set(px, 0.86, 0.9);
+    stupaGrp.add(sp);
+  });
+  const archFrame = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.075, 8, 20, Math.PI * 1.12), mats.warmCarved);
+  archFrame.position.set(0, 1.24, 0.96);
+  archFrame.rotation.z = -Math.PI * 0.06;
   stupaGrp.add(archFrame);
-  const frontBuddha = makeSeatedBuddha(0.76, mats.buddhaStone, mats.haloGold, mats.haloGold, true);
-  frontBuddha.position.set(0, 0.12, 0.9);
+  const frontBuddha = makeSeatedBuddha(0.74, mats.buddhaStone, mats.haloGold, mats.haloGold, true);
+  frontBuddha.position.set(0, 0.16, 0.92);
   stupaGrp.add(frontBuddha);
   g.add(stupaGrp);
 
-  // RECLINING MAHAPARINIRVANA BUDDHA RELIEF along the left aisle wall (sculpted warm stone niche!)
-  const maha = makeMahaparinirvanaRelief(mats.buddhaStone, mats.carved, mats.haloGold);
-  maha.position.set(-w / 2 + 0.18, 0.02, -3.5);
+  // ICONIC RECLINING MAHAPARINIRVANA BUDDHA RELIEF integrated into the left aisle basalt wall!
+  const maha = makeMahaparinirvanaRelief(mats.buddhaStone, mats.carved, mats.darkRock, mats.haloGold);
+  maha.position.set(-w / 2 + 0.16, 0.02, -3.55);
   maha.rotation.y = Math.PI / 2;
-  maha.scale.set(0.84, 0.88, 0.84);
+  maha.scale.set(0.84, 0.92, 0.84);
   g.add(maha);
+
+  // Documented narrative relief panel echo (Mara's Temptation) along the opposite right aisle wall
+  const mara = makeMaraTemptationRelief(mats.buddhaStone, mats.carved, mats.darkRock, mats.haloGold);
+  mara.position.set(w / 2 - 0.16, 0.02, -3.45);
+  mara.rotation.y = -Math.PI / 2;
+  mara.scale.set(0.82, 0.86, 0.82);
+  g.add(mara);
 
   return g;
 }
@@ -1899,6 +2492,46 @@ export function buildAjantaMonument(): THREE.Group {
       texture: 'goldLeaf',
       emissive: 0x452d12,
       emissiveIntensity: 0.14,
+    }),
+    agedPlaster: makeMat(0x8a7059, {
+      roughness: 0.94,
+      texture: 'ajantaAgedPlaster',
+      normalScale: 0.65,
+      doubleSide: true,
+      emissive: 0x261a11,
+      emissiveIntensity: 0.12,
+    }),
+    padmapani: makeMat(0xc4a889, {
+      roughness: 0.92,
+      texture: 'ajantaPadmapani',
+      normalScale: 0.45,
+      doubleSide: true,
+      emissive: 0x3b2618,
+      emissiveIntensity: 0.24,
+    }),
+    vajrapani: makeMat(0xc2a384, {
+      roughness: 0.92,
+      texture: 'ajantaVajrapani',
+      normalScale: 0.45,
+      doubleSide: true,
+      emissive: 0x3b2618,
+      emissiveIntensity: 0.24,
+    }),
+    jataka: makeMat(0xbd9f80, {
+      roughness: 0.93,
+      texture: 'ajantaJataka',
+      normalScale: 0.5,
+      doubleSide: true,
+      emissive: 0x332114,
+      emissiveIntensity: 0.2,
+    }),
+    ceilingCoffer: makeMat(0x9a7d61, {
+      roughness: 0.94,
+      texture: 'ajantaCeilingCoffer',
+      normalScale: 0.6,
+      doubleSide: true,
+      emissive: 0x28190e,
+      emissiveIntensity: 0.16,
     }),
   };
 
