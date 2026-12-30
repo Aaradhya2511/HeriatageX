@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   RotateCcw,
@@ -18,12 +17,16 @@ import {
   Play,
   Loader2,
   Compass,
+  RefreshCw,
 } from 'lucide-react';
 import { MonumentAssetEntry } from '../data/heritage/types.ts';
-import { buildProceduralMonument, disposeObject3D } from './three/proceduralModels.ts';
-import { getAjantaPresets, getAjantaInteriorLights } from './three/ajantaModel.ts';
-import { getElephantaPresets, getElephantaInteriorLights } from './three/elephantaModel.ts';
-import { applyTextureAnisotropy, getContactShadowTexture } from './three/textures.ts';
+import {
+  CameraPresetPoint,
+  InteriorLightSpec,
+  disposeObject3D,
+  loadProceduralMonumentAsync,
+} from './three/proceduralModels.ts';
+import { applyTextureAnisotropy, getContactShadowTexture, yieldToMain } from './three/textures.ts';
 
 export type ViewerRenderMode = 'solid' | 'wireframe' | 'massing';
 
@@ -32,6 +35,20 @@ interface Monument3DViewerProps {
   asset: MonumentAssetEntry;
   initialMode?: ViewerRenderMode;
 }
+
+interface LoadStageState {
+  step: number;
+  total: number;
+  title: string;
+  detail: string;
+}
+
+const INITIAL_STAGE: LoadStageState = {
+  step: 1,
+  total: 5,
+  title: 'Initializing 3D Viewport',
+  detail: 'Preparing interactive scene workspace...',
+};
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -59,7 +76,12 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(asset.modelType !== 'unavailable');
+  const [loadStage, setLoadStage] = useState<LoadStageState>(INITIAL_STAGE);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState<number>(0);
+
+  // Refs holding dynamically loaded monument camera presets & interior lighting helpers
+  const presetsGetterRef = useRef<((shift: THREE.Vector3) => Record<string, CameraPresetPoint>) | undefined>(undefined);
 
   // Refs holding active Three.js objects so mode changes never reset camera or recreate renderer
   const sceneObjRef = useRef<{
@@ -145,349 +167,436 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     }
   }, [renderMode]);
 
+  const autoRotateRef = useRef<boolean>(autoRotate);
   useEffect(() => {
+    autoRotateRef.current = autoRotate;
     if (sceneObjRef.current) {
       sceneObjRef.current.controls.autoRotate = autoRotate;
     }
   }, [autoRotate]);
 
-  // Mount Three.js renderer when monument/asset changes
+  // Mount Three.js renderer asynchronously after initial paint so navigation opens immediately
   useEffect(() => {
     if (asset.modelType === 'unavailable' || !mountRef.current) {
       setLoading(false);
       setErrorMsg(null);
+      presetsGetterRef.current = undefined;
       return;
     }
 
     const container = mountRef.current;
+    presetsGetterRef.current = undefined;
     setLoading(true);
     setErrorMsg(null);
+    setLoadStage(INITIAL_STAGE);
 
-    const isSw = detectSoftwareWebGL();
     let disposed = false;
     let rafId = 0;
-
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSw,
-        alpha: false,
-        powerPreference: isSw ? 'default' : 'high-performance',
-      });
-    } catch {
-      setErrorMsg('WebGL is unavailable in this browser or device. Try enabling hardware acceleration.');
-      setLoading(false);
-      return;
-    }
-
-    renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-    renderer.shadowMap.enabled = !isSw;
-    if (!isSw) {
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    }
-    applyTextureAnisotropy(renderer.capabilities.getMaxAnisotropy());
-    renderer.setSize(container.clientWidth || 640, container.clientHeight || 420);
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1f1916);
-    const isCSMT = asset.proceduralModelId === 'csmt-mumbai';
-    const isAjanta = asset.proceduralModelId === 'ajanta-caves';
-    const isElephanta = asset.proceduralModelId === 'elephanta-caves';
-    scene.fog = new THREE.Fog(
-      0x1f1916,
-      isCSMT ? 82 : isAjanta ? 95 : isElephanta ? 85 : 34,
-      isCSMT ? 175 : isAjanta ? 220 : isElephanta ? 195 : 78
-    );
-
-    // Studio IBL environment so marble, gold leaf, copper finials & water gleam naturally
+    let renderer: THREE.WebGLRenderer | null = null;
+    let controls: OrbitControls | null = null;
     let envRT: THREE.WebGLRenderTarget | null = null;
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const room = new RoomEnvironment();
-      envRT = pmrem.fromScene(room, 0.04);
-      scene.environment = envRT.texture;
-      scene.environmentIntensity = 0.76;
-      room.dispose();
-      pmrem.dispose();
-    } catch {
-      // Fallback gracefully on minimal WebGL drivers
-    }
-
-    const camera = new THREE.PerspectiveCamera(
-      36,
-      (container.clientWidth || 640) / (container.clientHeight || 420),
-      0.1,
-      isAjanta ? 280 : isElephanta ? 240 : isCSMT ? 220 : 160
-    );
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
-    controls.enablePan = true;
-    controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minDistance = 4.0;
-    controls.maxDistance = 50;
-    controls.autoRotate = autoRotate;
-    controls.autoRotateSpeed = 0.65;
-    controls.addEventListener('start', () => {
-      camTransitionRef.current.active = false;
-    });
-
-    // Golden-hour archival museum studio lighting (warm sun + cool sky + rim + bounce fill)
-    const hemi = new THREE.HemisphereLight(0xfff5e6, 0x3f332c, 0.9);
-    scene.add(hemi);
-
-    const sun = new THREE.DirectionalLight(0xffe6bf, 2.25);
-    sun.position.set(16, 22, 15);
-    if (!isSw) {
-      sun.castShadow = true;
-      sun.shadow.mapSize.width = 2048;
-      sun.shadow.mapSize.height = 2048;
-      sun.shadow.camera.near = 4;
-      sun.shadow.camera.far = 60;
-      const d = 14;
-      sun.shadow.camera.left = -d;
-      sun.shadow.camera.right = d;
-      sun.shadow.camera.top = d;
-      sun.shadow.camera.bottom = -d;
-      sun.shadow.bias = -0.0005;
-      sun.shadow.normalBias = 0.025;
-    }
-    scene.add(sun);
-
-    const rimLight = new THREE.DirectionalLight(0x94b6dc, 0.78);
-    rimLight.position.set(-15, 11, -13);
-    scene.add(rimLight);
-
-    const bounceFill = new THREE.DirectionalLight(0xffcf99, 0.35);
-    bounceFill.position.set(-12, 4, 14);
-    scene.add(bounceFill);
-
-    // Subtle non-shadow-casting warm interior lights scoped strictly to Ajanta rock-cut halls
+    let grid: THREE.GridHelper | null = null;
+    let contactPlane: THREE.Mesh | null = null;
+    let contactMat: THREE.MeshBasicMaterial | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    let handleContextLost: ((e: Event) => void) | null = null;
     const ajantaLights: THREE.PointLight[] = [];
 
-    // Subtle studio floor grid & soft radial contact shadow grounding plane
-    const grid = new THREE.GridHelper(48, 48, 0x624b3e, 0x302620);
-    grid.position.y = -0.015;
-    scene.add(grid);
+    const run = async () => {
+      // Yield immediately before WebGL setup so the monument page & loading overlay paint on frame 1
+      await yieldToMain();
+      if (disposed) return;
 
-    const shadowTex = getContactShadowTexture();
-    const contactMat = new THREE.MeshBasicMaterial({
-      map: shadowTex ?? undefined,
-      transparent: true,
-      opacity: shadowTex ? 0.65 : 0,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-    const contactPlane = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), contactMat);
-    contactPlane.rotation.x = -Math.PI / 2;
-    contactPlane.position.y = -0.005;
-    scene.add(contactPlane);
+      const isSw = detectSoftwareWebGL();
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSw,
+          alpha: false,
+          powerPreference: isSw ? 'default' : 'high-performance',
+        });
+      } catch {
+        if (!disposed) {
+          setErrorMsg('WebGL is unavailable in this browser or device. Try enabling hardware acceleration.');
+          setLoading(false);
+        }
+        return;
+      }
 
-    const frameObject = (obj: THREE.Object3D) => {
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      const maxDim = Math.max(size.x, size.y, size.z, 1);
-      const fovRad = THREE.MathUtils.degToRad(camera.fov);
-      const dist = (maxDim / (2 * Math.tan(fovRad / 2))) * 1.44;
+      if (disposed) {
+        renderer.dispose();
+        renderer = null;
+        return;
+      }
 
-      // Scale soft contact shadow plane cleanly to match complex footprint
-      const foot = Math.max(size.x, size.z) * 1.42;
-      contactPlane.scale.set(foot / 24, foot / 24, 1);
-
-      // Dynamically fit shadow frustum so wide complexes never clip shadows
+      renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.shadowMap.enabled = !isSw;
       if (!isSw) {
-        const shadowHalf = THREE.MathUtils.clamp(Math.max(size.x, size.z) * 0.72, 10, 28);
-        sun.shadow.camera.left = -shadowHalf;
-        sun.shadow.camera.right = shadowHalf;
-        sun.shadow.camera.top = shadowHalf;
-        sun.shadow.camera.bottom = -shadowHalf;
-        sun.shadow.camera.far = Math.max(60, dist * 2.5);
-        sun.shadow.camera.updateProjectionMatrix();
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      }
+      applyTextureAnisotropy(renderer.capabilities.getMaxAnisotropy());
+      renderer.setSize(container.clientWidth || 640, container.clientHeight || 420);
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1f1916);
+      const isCSMT = asset.proceduralModelId === 'csmt-mumbai';
+      const isAjanta = asset.proceduralModelId === 'ajanta-caves';
+      const isElephanta = asset.proceduralModelId === 'elephanta-caves';
+      scene.fog = new THREE.Fog(
+        0x1f1916,
+        isCSMT ? 82 : isAjanta ? 95 : isElephanta ? 85 : 34,
+        isCSMT ? 175 : isAjanta ? 220 : isElephanta ? 195 : 78
+      );
+
+      const camera = new THREE.PerspectiveCamera(
+        36,
+        (container.clientWidth || 640) / (container.clientHeight || 420),
+        0.1,
+        isAjanta ? 280 : isElephanta ? 240 : isCSMT ? 220 : 160
+      );
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = true;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.minDistance = 4.0;
+      controls.maxDistance = 50;
+      controls.autoRotate = autoRotateRef.current;
+      controls.autoRotateSpeed = 0.65;
+      controls.addEventListener('start', () => {
+        camTransitionRef.current.active = false;
+      });
+
+      // Golden-hour archival museum studio lighting
+      const hemi = new THREE.HemisphereLight(0xfff5e6, 0x3f332c, 0.9);
+      scene.add(hemi);
+
+      const sun = new THREE.DirectionalLight(0xffe6bf, 2.25);
+      sun.position.set(16, 22, 15);
+      if (!isSw) {
+        sun.castShadow = true;
+        sun.shadow.mapSize.width = 2048;
+        sun.shadow.mapSize.height = 2048;
+        sun.shadow.camera.near = 4;
+        sun.shadow.camera.far = 60;
+        const d = 14;
+        sun.shadow.camera.left = -d;
+        sun.shadow.camera.right = d;
+        sun.shadow.camera.top = d;
+        sun.shadow.camera.bottom = -d;
+        sun.shadow.bias = -0.0005;
+        sun.shadow.normalBias = 0.025;
+      }
+      scene.add(sun);
+
+      const rimLight = new THREE.DirectionalLight(0x94b6dc, 0.78);
+      rimLight.position.set(-15, 11, -13);
+      scene.add(rimLight);
+
+      const bounceFill = new THREE.DirectionalLight(0xffcf99, 0.35);
+      bounceFill.position.set(-12, 4, 14);
+      scene.add(bounceFill);
+
+      // Subtle studio floor grid & soft radial contact shadow grounding plane
+      grid = new THREE.GridHelper(48, 48, 0x624b3e, 0x302620);
+      grid.position.y = -0.015;
+      scene.add(grid);
+
+      const shadowTex = getContactShadowTexture();
+      contactMat = new THREE.MeshBasicMaterial({
+        map: shadowTex ?? undefined,
+        transparent: true,
+        opacity: shadowTex ? 0.65 : 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      });
+      contactPlane = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), contactMat);
+      contactPlane.rotation.x = -Math.PI / 2;
+      contactPlane.position.y = -0.005;
+      scene.add(contactPlane);
+
+      handleContextLost = (e: Event) => {
+        e.preventDefault();
+        if (!disposed) {
+          setErrorMsg('WebGL rendering context was interrupted. Refresh or retry loading the viewer.');
+        }
+      };
+      renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+
+      resizeObserver = new ResizeObserver(() => {
+        if (disposed || !container || !renderer) return;
+        const w = container.clientWidth || 640;
+        const h = container.clientHeight || 420;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+      resizeObserver.observe(container);
+
+      // Yield before PMREM studio IBL convolution so shader compilation stays responsive
+      await yieldToMain();
+      if (disposed || !renderer) return;
+
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const room = new RoomEnvironment();
+        envRT = pmrem.fromScene(room, 0.04);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = 0.76;
+        room.dispose();
+        pmrem.dispose();
+      } catch {
+        // Fallback gracefully on minimal WebGL drivers
       }
 
-      const ajantaShift = obj.position.clone();
-      if (isAjanta) {
-        const specs = getAjantaInteriorLights(ajantaShift);
-        specs.forEach((ls) => {
-          const pl = new THREE.PointLight(ls.color, ls.intensity, ls.distance, 1.8);
-          pl.position.set(...ls.position);
-          scene.add(pl);
-          ajantaLights.push(pl);
-        });
-      }
-      if (isElephanta) {
-        const specs = getElephantaInteriorLights(ajantaShift);
-        specs.forEach((ls) => {
-          const pl = new THREE.PointLight(ls.color, ls.intensity, ls.distance, 1.7);
-          pl.position.set(...ls.position);
-          scene.add(pl);
-          ajantaLights.push(pl);
-        });
-      }
-      const ajantaDefault = isAjanta ? getAjantaPresets(ajantaShift).iso : null;
-      const elephantaDefault = isElephanta ? getElephantaPresets(ajantaShift).iso : null;
+      if (disposed) return;
 
-      const defaultCamPos = isCSMT
-        ? new THREE.Vector3(-29.5, 16.5, 37.5)
-        : ajantaDefault
-          ? new THREE.Vector3(...ajantaDefault.position)
-          : elephantaDefault
-            ? new THREE.Vector3(...elephantaDefault.position)
+      const frameObject = (
+        obj: THREE.Object3D,
+        getPresets?: (shift: THREE.Vector3) => Record<string, CameraPresetPoint>,
+        getInteriorLights?: (shift: THREE.Vector3) => InteriorLightSpec[]
+      ) => {
+        if (!renderer || !controls || !contactPlane) return;
+        const box = new THREE.Box3().setFromObject(obj);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 1);
+        const fovRad = THREE.MathUtils.degToRad(camera.fov);
+        const dist = (maxDim / (2 * Math.tan(fovRad / 2))) * 1.44;
+
+        // Scale soft contact shadow plane cleanly to match complex footprint
+        const foot = Math.max(size.x, size.z) * 1.42;
+        contactPlane.scale.set(foot / 24, foot / 24, 1);
+
+        // Dynamically fit shadow frustum so wide complexes never clip shadows
+        if (!isSw) {
+          const shadowHalf = THREE.MathUtils.clamp(Math.max(size.x, size.z) * 0.72, 10, 28);
+          sun.shadow.camera.left = -shadowHalf;
+          sun.shadow.camera.right = shadowHalf;
+          sun.shadow.camera.top = shadowHalf;
+          sun.shadow.camera.bottom = -shadowHalf;
+          sun.shadow.camera.far = Math.max(60, dist * 2.5);
+          sun.shadow.camera.updateProjectionMatrix();
+        }
+
+        const shift = obj.position.clone();
+        if (getInteriorLights) {
+          const specs = getInteriorLights(shift);
+          const decay = isAjanta ? 1.8 : 1.7;
+          specs.forEach((ls) => {
+            const pl = new THREE.PointLight(ls.color, ls.intensity, ls.distance, decay);
+            pl.position.set(...ls.position);
+            scene.add(pl);
+            ajantaLights.push(pl);
+          });
+        }
+
+        presetsGetterRef.current = getPresets;
+        const specialPresets = getPresets ? getPresets(shift) : null;
+        const isoDefault = specialPresets?.iso ?? null;
+
+        const defaultCamPos = isCSMT
+          ? new THREE.Vector3(-29.5, 16.5, 37.5)
+          : isoDefault
+            ? new THREE.Vector3(...isoDefault.position)
             : new THREE.Vector3(
                 center.x + dist * 0.76,
                 center.y + dist * 0.54,
                 center.z + dist * 0.94
               );
-      const defaultTarget = isCSMT
-        ? new THREE.Vector3(0, 5.2, 0.2)
-        : ajantaDefault
-          ? new THREE.Vector3(...ajantaDefault.target)
-          : elephantaDefault
-            ? new THREE.Vector3(...elephantaDefault.target)
+        const defaultTarget = isCSMT
+          ? new THREE.Vector3(0, 5.2, 0.2)
+          : isoDefault
+            ? new THREE.Vector3(...isoDefault.target)
             : new THREE.Vector3(center.x, center.y * 0.85, center.z);
 
-      camera.position.copy(defaultCamPos);
-      controls.target.copy(defaultTarget);
-      controls.minDistance = isAjanta || isElephanta ? 1.4 : Math.max(2.5, maxDim * (isCSMT ? 0.25 : 0.42));
-      controls.maxDistance = Math.max(26, maxDim * 3.2);
-      controls.update();
+        camera.position.copy(defaultCamPos);
+        controls.target.copy(defaultTarget);
+        controls.minDistance = isAjanta || isElephanta ? 1.4 : Math.max(2.5, maxDim * (isCSMT ? 0.25 : 0.42));
+        controls.maxDistance = Math.max(26, maxDim * 3.2);
+        controls.update();
 
-      sceneObjRef.current = {
-        scene,
-        camera,
-        controls,
-        renderer,
-        modelGroup: obj,
-        defaultCamPos,
-        defaultTarget,
-        frameDist: dist,
-        boxSize: size.clone(),
+        sceneObjRef.current = {
+          scene,
+          camera,
+          controls,
+          renderer,
+          modelGroup: obj,
+          defaultCamPos,
+          defaultTarget,
+          frameDist: dist,
+          boxSize: size.clone(),
+        };
+        camTransitionRef.current.active = false;
       };
-      camTransitionRef.current.active = false;
-    };
 
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      if (!disposed) {
-        setErrorMsg('WebGL rendering context was interrupted. Refresh or reset the viewer.');
-      }
-    };
-    renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+      const startRenderLoop = () => {
+        if (disposed || !renderer || !controls) return;
+        const activeRenderer = renderer;
+        const activeControls = controls;
+        activeControls.update();
+        activeRenderer.render(scene, camera);
 
-    if (asset.modelUrl && asset.modelType === 'gltf') {
-      const loader = new GLTFLoader();
-      loader.load(
-        asset.modelUrl,
-        (gltf) => {
+        let lastTime = performance.now();
+        const animate = (now: number) => {
           if (disposed) return;
-          const loaded = gltf.scene;
-          const box = new THREE.Box3().setFromObject(loaded);
-          const center = new THREE.Vector3();
-          box.getCenter(center);
-          loaded.position.x -= center.x;
-          loaded.position.z -= center.z;
-          loaded.position.y -= box.min.y;
-          scene.add(loaded);
-          frameObject(loaded);
-          applyRenderMode(loaded, renderModeRef.current);
-          setLoading(false);
-        },
-        undefined,
-        () => {
+          rafId = requestAnimationFrame(animate);
+          const dt = Math.min((now - lastTime) * 0.001, 0.08);
+          lastTime = now;
+          const tr = camTransitionRef.current;
+          if (tr.active) {
+            camera.position.x = THREE.MathUtils.damp(camera.position.x, tr.camPos.x, 7, dt);
+            camera.position.y = THREE.MathUtils.damp(camera.position.y, tr.camPos.y, 7, dt);
+            camera.position.z = THREE.MathUtils.damp(camera.position.z, tr.camPos.z, 7, dt);
+            activeControls.target.x = THREE.MathUtils.damp(activeControls.target.x, tr.target.x, 7, dt);
+            activeControls.target.y = THREE.MathUtils.damp(activeControls.target.y, tr.target.y, 7, dt);
+            activeControls.target.z = THREE.MathUtils.damp(activeControls.target.z, tr.target.z, 7, dt);
+            if (
+              camera.position.distanceToSquared(tr.camPos) < 0.0025 &&
+              activeControls.target.distanceToSquared(tr.target) < 0.0025
+            ) {
+              camera.position.copy(tr.camPos);
+              activeControls.target.copy(tr.target);
+              tr.active = false;
+            }
+          }
+          activeControls.update();
+          activeRenderer.render(scene, camera);
+        };
+        rafId = requestAnimationFrame(animate);
+      };
+
+      if (asset.modelUrl && asset.modelType === 'gltf') {
+        setLoadStage({
+          step: 2,
+          total: 5,
+          title: 'Loading External 3D Model',
+          detail: 'Downloading verified GLTF/GLB reconstruction...',
+        });
+        try {
+          const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+          if (disposed) return;
+          const loader = new GLTFLoader();
+          loader.load(
+            asset.modelUrl,
+            (gltf) => {
+              if (disposed) return;
+              const loaded = gltf.scene;
+              const box = new THREE.Box3().setFromObject(loaded);
+              const center = new THREE.Vector3();
+              box.getCenter(center);
+              loaded.position.x -= center.x;
+              loaded.position.z -= center.z;
+              loaded.position.y -= box.min.y;
+              scene.add(loaded);
+              frameObject(loaded);
+              applyRenderMode(loaded, renderModeRef.current);
+              startRenderLoop();
+              setLoading(false);
+            },
+            undefined,
+            () => {
+              if (!disposed) {
+                setErrorMsg('Failed to load the external 3D GLB model file.');
+                setLoading(false);
+              }
+            }
+          );
+        } catch {
           if (!disposed) {
-            setErrorMsg('Failed to load the external 3D GLB model file.');
+            setErrorMsg('Unable to initialize the external GLTF loader.');
             setLoading(false);
           }
         }
-      );
-    } else if (asset.proceduralModelId) {
-      try {
-        const model = buildProceduralMonument(asset.proceduralModelId);
-        scene.add(model);
-        frameObject(model);
-        applyRenderMode(model, renderModeRef.current);
-        setLoading(false);
-      } catch {
-        setErrorMsg('Unable to construct the procedural 3D geometry for this monument.');
-        setLoading(false);
-      }
-    } else {
-      setLoading(false);
-    }
+      } else if (asset.proceduralModelId) {
+        try {
+          const loadedAsset = await loadProceduralMonumentAsync(asset.proceduralModelId, {
+            isCancelled: () => disposed,
+            onProgress: (info) => {
+              if (disposed) return;
+              if (info.stage === 'cache') {
+                setLoadStage({ step: 5, total: 5, title: 'Restoring Cached Model', detail: info.detail });
+              } else if (info.stage === 'textures') {
+                setLoadStage({ step: 2, total: 5, title: 'Preparing PBR Textures', detail: info.detail });
+              } else if (info.stage === 'module') {
+                setLoadStage({ step: 3, total: 5, title: 'Loading Monument Module', detail: info.detail });
+              } else if (info.stage === 'geometry') {
+                setLoadStage({ step: 4, total: 5, title: 'Constructing 3D Geometry', detail: info.detail });
+              } else if (info.stage === 'finalize') {
+                setLoadStage({ step: 5, total: 5, title: 'Finalizing Lighting & Shaders', detail: info.detail });
+              }
+            },
+          });
+          if (disposed || !loadedAsset) return;
 
-    const resizeObserver = new ResizeObserver(() => {
-      if (disposed || !container) return;
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 420;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
-    resizeObserver.observe(container);
+          setLoadStage({
+            step: 5,
+            total: 5,
+            title: 'Rendering Scene',
+            detail: loadedAsset.fromCache
+              ? 'Opening cached 3D reconstruction...'
+              : 'Compiling shaders & framing monument...',
+          });
+          await yieldToMain();
+          if (disposed) return;
 
-    let lastTime = performance.now();
-    const animate = (now: number) => {
-      if (disposed) return;
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min((now - lastTime) * 0.001, 0.08);
-      lastTime = now;
-      const tr = camTransitionRef.current;
-      if (tr.active) {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, tr.camPos.x, 7, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, tr.camPos.y, 7, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, tr.camPos.z, 7, dt);
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, tr.target.x, 7, dt);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, tr.target.y, 7, dt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, tr.target.z, 7, dt);
-        if (
-          camera.position.distanceToSquared(tr.camPos) < 0.0025 &&
-          controls.target.distanceToSquared(tr.target) < 0.0025
-        ) {
-          camera.position.copy(tr.camPos);
-          controls.target.copy(tr.target);
-          tr.active = false;
+          scene.add(loadedAsset.group);
+          frameObject(loadedAsset.group, loadedAsset.getPresets, loadedAsset.getInteriorLights);
+          applyRenderMode(loadedAsset.group, renderModeRef.current);
+          startRenderLoop();
+          setLoading(false);
+        } catch {
+          if (!disposed) {
+            setErrorMsg('Unable to construct the procedural 3D geometry for this monument.');
+            setLoading(false);
+          }
         }
+      } else {
+        setLoading(false);
       }
-      controls.update();
-      renderer.render(scene, camera);
     };
-    rafId = requestAnimationFrame(animate);
+
+    void run();
 
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
-      controls.dispose();
+      resizeObserver?.disconnect();
+      if (renderer && handleContextLost) {
+        renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      }
+      controls?.dispose();
       if (sceneObjRef.current?.modelGroup) {
         disposeObject3D(sceneObjRef.current.modelGroup);
       }
       ajantaLights.forEach((pl) => {
-        scene.remove(pl);
+        sceneObjRef.current?.scene.remove(pl);
         pl.dispose();
       });
       ajantaLights.length = 0;
-      grid.geometry.dispose();
-      (grid.material as THREE.Material).dispose();
-      contactPlane.geometry.dispose();
-      contactMat.dispose();
+      if (grid) {
+        grid.geometry.dispose();
+        (grid.material as THREE.Material).dispose();
+      }
+      contactPlane?.geometry.dispose();
+      contactMat?.dispose();
       envRT?.dispose();
-      renderer.renderLists?.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      if (renderer) {
+        renderer.renderLists?.dispose();
+        renderer.dispose();
+        renderer.domElement.remove();
+      }
       sceneObjRef.current = null;
     };
-  }, [asset.monumentId, asset.modelUrl, asset.proceduralModelId, asset.modelType]);
+  }, [asset.monumentId, asset.modelUrl, asset.proceduralModelId, asset.modelType, retryNonce]);
 
   const handleResetCamera = () => {
     const ctx = sceneObjRef.current;
@@ -552,15 +661,9 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         nextTarget.set(0, 5.2, 0.2);
         nextPos.set(-29.5, 16.5, 37.5);
       }
-    } else if (asset.proceduralModelId === 'ajanta-caves') {
+    } else if (presetsGetterRef.current && (asset.proceduralModelId === 'ajanta-caves' || asset.proceduralModelId === 'elephanta-caves')) {
       const shift = ctx.modelGroup ? ctx.modelGroup.position.clone() : new THREE.Vector3();
-      const presets = getAjantaPresets(shift);
-      const picked = presets[view] ?? presets.iso;
-      nextPos.set(...picked.position);
-      nextTarget.set(...picked.target);
-    } else if (asset.proceduralModelId === 'elephanta-caves') {
-      const shift = ctx.modelGroup ? ctx.modelGroup.position.clone() : new THREE.Vector3();
-      const presets = getElephantaPresets(shift);
+      const presets = presetsGetterRef.current(shift);
       const picked = presets[view] ?? presets.iso;
       nextPos.set(...picked.position);
       nextTarget.set(...picked.target);
@@ -807,19 +910,44 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         />
 
         {loading && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1f1916]/95 text-[#f3e9e1] gap-3">
-            <Loader2 className="w-7 h-7 animate-spin text-[#ff8b66]" />
-            <span className="text-xs font-semibold tracking-wide">
-              Loading 3D geometry for {monumentName}...
-            </span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1b1613]/95 text-[#f3e9e1] px-6 text-center">
+            <div className="w-full max-w-sm rounded-2xl border border-[#4a3930] bg-[#241d19] p-6 shadow-xl space-y-4">
+              <div className="flex items-center justify-center gap-2.5 text-[#ff9c7d]">
+                <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                  Step {loadStage.step} of {loadStage.total}
+                </span>
+              </div>
+              <div className="space-y-1">
+                <h4 className="font-serif text-lg font-bold text-[#faf4ef] leading-snug">
+                  {monumentName}
+                </h4>
+                <p className="text-xs font-semibold text-[#e8b49a]">{loadStage.title}</p>
+                <p className="text-xs text-[#cbbab0] min-h-[1rem]">{loadStage.detail}</p>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-[#362b25] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#bf542c] transition-all duration-300 ease-out"
+                  style={{ width: `${Math.round((loadStage.step / loadStage.total) * 100)}%` }}
+                />
+              </div>
+            </div>
           </div>
         )}
 
         {errorMsg && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1f1916]/95 text-center p-6 gap-2">
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1f1916]/95 text-center p-6 gap-3">
             <AlertTriangle className="w-8 h-8 text-amber-400" />
             <p className="text-sm font-semibold text-white">3D Viewer Notice</p>
             <p className="text-xs text-[#d6c6be] max-w-md">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#9f3c16] hover:bg-[#bf542c] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry Loading</span>
+            </button>
           </div>
         )}
 

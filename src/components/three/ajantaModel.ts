@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeMat } from './helpers.ts';
+import { batchGroupMeshesByMaterial, makeMat } from './helpers.ts';
+import { yieldToMain } from './textures.ts';
 
 /**
  * Historically informed, modular 3D architectural & landscape reconstruction
@@ -2422,11 +2423,8 @@ function buildEnvironmentInstanced(root: THREE.Group, boulderMat: THREE.Material
   root.add(rockInst);
 }
 
-// ---------- Main Exported Builder ----------
-export function buildAjantaMonument(): THREE.Group {
-  const root = new THREE.Group();
-  root.name = 'ajanta-caves-complex';
-
+// ---------- Main Exported Builders ----------
+function createAjantaSceneMaterials() {
   // Weathered matte volcanic Deccan basalt & rock-integrated carved stone palette
   const basaltMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -2549,36 +2547,86 @@ export function buildAjantaMonument(): THREE.Group {
   }
   const pathMat = makeMat(0x756656, { roughness: 0.94, texture: 'granite', normalScale: 0.65 });
 
+  return { basaltMat, terrainMat, mats, waterMat, pathMat };
+}
+
+function buildCaveSpecGroup(spec: CaveSpec, mats: SharedMats): THREE.Group {
+  const uMid = (spec.u0 + spec.u1) * 0.5;
+  const frame = sampleCliffFrame(uMid);
+  let caveGrp: THREE.Group;
+  switch (spec.kind) {
+    case 'hero-vihara-1':
+      caveGrp = buildCave1Vihara(spec, mats);
+      break;
+    case 'hero-vihara-2':
+      caveGrp = buildCave2Vihara(spec, mats);
+      break;
+    case 'hero-vihara-16':
+      caveGrp = buildCave16Vihara(spec, mats);
+      break;
+    case 'hero-chaitya-26':
+      caveGrp = buildCave26Chaitya(spec, mats);
+      break;
+    default:
+      caveGrp = buildSecondaryCave(spec, mats);
+      break;
+  }
+  caveGrp.position.set(frame.pos.x, spec.floorY, frame.pos.z);
+  caveGrp.rotation.y = frame.yaw;
+  caveGrp.name = `ajanta-${spec.id}`;
+  return caveGrp;
+}
+
+export function buildAjantaMonument(): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'ajanta-caves-complex';
+  const { basaltMat, terrainMat, mats, waterMat, pathMat } = createAjantaSceneMaterials();
+
   root.add(buildHorseshoeCliff(basaltMat));
   root.add(buildGorgeValleyAndRiver(terrainMat, waterMat, pathMat, mats.darkRock));
-
   for (const spec of CAVE_SPECS) {
-    const uMid = (spec.u0 + spec.u1) * 0.5;
-    const frame = sampleCliffFrame(uMid);
-    let caveGrp: THREE.Group;
-    switch (spec.kind) {
-      case 'hero-vihara-1':
-        caveGrp = buildCave1Vihara(spec, mats);
-        break;
-      case 'hero-vihara-2':
-        caveGrp = buildCave2Vihara(spec, mats);
-        break;
-      case 'hero-vihara-16':
-        caveGrp = buildCave16Vihara(spec, mats);
-        break;
-      case 'hero-chaitya-26':
-        caveGrp = buildCave26Chaitya(spec, mats);
-        break;
-      default:
-        caveGrp = buildSecondaryCave(spec, mats);
-        break;
+    root.add(buildCaveSpecGroup(spec, mats));
+  }
+  buildEnvironmentInstanced(root, mats.darkRock);
+  return batchGroupMeshesByMaterial(root, 'ajanta-caves-complex');
+}
+
+export async function buildAjantaMonumentAsync(
+  onProgress?: (detail: string) => void,
+  isCancelled?: () => boolean
+): Promise<THREE.Group | null> {
+  const root = new THREE.Group();
+  root.name = 'ajanta-caves-complex';
+  const { basaltMat, terrainMat, mats, waterMat, pathMat } = createAjantaSceneMaterials();
+
+  onProgress?.('Carving basalt horseshoe cliff massif...');
+  root.add(buildHorseshoeCliff(basaltMat));
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  onProgress?.('Sculpting Waghora River gorge & terraces...');
+  root.add(buildGorgeValleyAndRiver(terrainMat, waterMat, pathMat, mats.darkRock));
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  for (let i = 0; i < CAVE_SPECS.length; i++) {
+    const spec = CAVE_SPECS[i];
+    if (spec.kind.startsWith('hero-') || i % 4 === 0) {
+      onProgress?.(`Excavating rock-cut caves (${i + 1} / ${CAVE_SPECS.length})...`);
     }
-    caveGrp.position.set(frame.pos.x, spec.floorY, frame.pos.z);
-    caveGrp.rotation.y = frame.yaw;
-    caveGrp.name = `ajanta-${spec.id}`;
-    root.add(caveGrp);
+    root.add(buildCaveSpecGroup(spec, mats));
+    if (spec.kind.startsWith('hero-') || i % 3 === 2) {
+      await yieldToMain();
+      if (isCancelled?.()) return null;
+    }
   }
 
+  onProgress?.('Placing gorge foliage & boulders...');
   buildEnvironmentInstanced(root, mats.darkRock);
-  return root;
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  onProgress?.('Optimizing cave geometry batches...');
+  return batchGroupMeshesByMaterial(root, 'ajanta-caves-complex');
 }
+

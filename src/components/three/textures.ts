@@ -88,7 +88,7 @@ function createCanvasPair(size = 512): {
   return { cColor, ctxC, cBump, ctxB };
 }
 
-/** Generate crisp tangent-space normal map from grayscale height canvas using wrapped Sobel kernel. */
+/** Generate crisp tangent-space normal map from grayscale height canvas using wrapped Sobel kernel (fast typed-array loop). */
 function createNormalCanvasFromHeight(heightCanvas: HTMLCanvasElement, strength = 2.6): HTMLCanvasElement {
   const w = heightCanvas.width;
   const h = heightCanvas.height;
@@ -102,32 +102,34 @@ function createNormalCanvasFromHeight(heightCanvas: HTMLCanvasElement, strength 
   const outImg = outCtx.createImageData(w, h);
   const dst = outImg.data;
 
-  const sample = (x: number, y: number): number => {
-    const wx = ((x % w) + w) % w;
-    const wy = ((y % h) + h) % h;
-    return src[(wy * w + wx) * 4] / 255;
-  };
+  const k = strength / 255;
 
   for (let y = 0; y < h; y++) {
+    const rowPrev = (y === 0 ? h - 1 : y - 1) * w;
+    const rowCurr = y * w;
+    const rowNext = (y === h - 1 ? 0 : y + 1) * w;
+
     for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
+      const xp = x === 0 ? w - 1 : x - 1;
+      const xn = x === w - 1 ? 0 : x + 1;
 
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const tl = src[(rowPrev + xp) << 2];
+      const t = src[(rowPrev + x) << 2];
+      const tr = src[(rowPrev + xn) << 2];
+      const l = src[(rowCurr + xp) << 2];
+      const r = src[(rowCurr + xn) << 2];
+      const bl = src[(rowNext + xp) << 2];
+      const b = src[(rowNext + x) << 2];
+      const br = src[(rowNext + xn) << 2];
 
-      const idx = (y * w + x) * 4;
-      dst[idx] = Math.round(((-dx * invLen) * 0.5 + 0.5) * 255);
-      dst[idx + 1] = Math.round(((-dy * invLen) * 0.5 + 0.5) * 255);
-      dst[idx + 2] = Math.round(((dz * invLen) * 0.5 + 0.5) * 255);
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * k;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * k;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
+
+      const idx = (rowCurr + x) << 2;
+      dst[idx] = ((-dx * invLen) * 0.5 + 0.5) * 255 + 0.5;
+      dst[idx + 1] = ((-dy * invLen) * 0.5 + 0.5) * 255 + 0.5;
+      dst[idx + 2] = (invLen * 0.5 + 0.5) * 255 + 0.5;
       dst[idx + 3] = 255;
     }
   }
@@ -1793,3 +1795,50 @@ export function getContactShadowTexture(): THREE.CanvasTexture | null {
   contactShadowTex = tex;
   return tex;
 }
+
+/** Yield back to the browser event loop / paint pipeline between heavy procedural steps. */
+export function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && !document.hidden) {
+      requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
+export function hasCachedTexturePair(key: TextureKey): boolean {
+  return cache.has(key);
+}
+
+/**
+ * Cooperatively pre-build uncached procedural PBR textures one-per-yield so
+ * opening a rich monument never freezes the main thread in one burst.
+ */
+export async function prewarmTexturesAsync(
+  keys: TextureKey[],
+  onStep?: (completed: number, total: number, key: TextureKey) => void,
+  isCancelled?: () => boolean
+): Promise<void> {
+  if (typeof document === 'undefined' || keys.length === 0) return;
+  const uncached: TextureKey[] = [];
+  const seen = new Set<TextureKey>();
+  for (const k of keys) {
+    if (!seen.has(k) && !cache.has(k)) {
+      seen.add(k);
+      uncached.push(k);
+    }
+  }
+  if (uncached.length === 0) return;
+
+  for (let i = 0; i < uncached.length; i++) {
+    if (isCancelled?.()) return;
+    const key = uncached[i];
+    onStep?.(i, uncached.length, key);
+    await yieldToMain();
+    if (isCancelled?.()) return;
+    getProceduralTexturePair(key);
+  }
+  onStep?.(uncached.length, uncached.length, uncached[uncached.length - 1]);
+}
+

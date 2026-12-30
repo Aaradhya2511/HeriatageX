@@ -36,26 +36,11 @@ import {
   makeContouredMesa,
   makeVaultedTrainShed,
 } from './helpers.ts';
-import { buildCSMTMonument } from './csmtModel.ts';
-import { buildElephantaMonument } from './elephantaModel.ts';
 
 /**
- * 36 ARCHITECTURALLY UPGRADED MONUMENT-SPECIFIC 3D RECONSTRUCTIONS (completes 75/75!)
- * Showpiece reconstructions on CSMT Mumbai (gable porch + rose window + drum arcade +
- * slate spirelets + glazed ribbed train shed), Hawa Mahal (semi-octagonal jharokhas +
- * curved bangla crown), Qutb Minar (star-fluted sandstone shaft), Charminar (open 4-way
- * crossing), Humayun's Tomb (chamfered octagon), and contoured mesas for all hill forts.
+ * 34 ARCHITECTURALLY UPGRADED MONUMENT-SPECIFIC 3D RECONSTRUCTIONS
+ * (elephanta-caves and csmt-mumbai live in dedicated code-split chunks.)
  */
-
-// 1. Elephanta Caves (Maharashtra) — Dedicated Archaeological Reconstruction
-function buildElephanta(): THREE.Group {
-  return buildElephantaMonument();
-}
-
-// 2. CSMT Mumbai (Maharashtra) — Dedicated Museum-Grade C-Shaped Architectural Miniature
-function buildCSMT(): THREE.Group {
-  return buildCSMTMonument();
-}
 
 // 3. Bhimbetka Rock Shelters (Madhya Pradesh)
 function buildBhimbetka(): THREE.Group {
@@ -1201,8 +1186,6 @@ function buildBhoramdeo(): THREE.Group {
 }
 
 export const EXPANDED_36_BUILDERS = {
-  'elephanta-caves': buildElephanta,
-  'csmt-mumbai': buildCSMT,
   'bhimbetka-rock-shelters': buildBhimbetka,
   'gwalior-fort': buildGwaliorFort,
   'agra-fort': buildAgraFort,

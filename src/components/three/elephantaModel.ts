@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeMat } from './helpers.ts';
+import { batchGroupMeshesByMaterial, makeMat } from './helpers.ts';
+import { yieldToMain } from './textures.ts';
 
 /**
  * Historically informed 3D archaeological reconstruction of Elephanta Caves
@@ -327,6 +328,7 @@ function buildIslandTerrainAndCliff(mats: ElephantaMats): THREE.Group {
   const cPath = new THREE.Color(0x6d6154);
 
   const gridIdx: number[][] = [];
+  const tColScratch = new THREE.Color();
   for (let r = 0; r <= rows; r++) {
     const rowArr: number[] = [];
     const tz = r / rows;
@@ -336,16 +338,16 @@ function buildIslandTerrainAndCliff(mats: ElephantaMats): THREE.Group {
       const x = minX + tx * (maxX - minX);
       const y = islandHeight(x, z);
       const n = fbm3(x * 0.22, 0.3, z * 0.22, 2);
-      const col = cDryRock.clone();
+      tColScratch.copy(cDryRock);
       if (y < 0.35) {
-        col.lerp(cWetShore, 0.72);
+        tColScratch.lerp(cWetShore, 0.72);
       } else if (Math.abs(x) < 4.5 && z >= HALL_FRONT_Z && z < 11.8) {
-        col.lerp(cPath, 0.58);
+        tColScratch.lerp(cPath, 0.58);
       } else if (n > 0.06 && y > 0.6) {
-        col.lerp(cMoss, Math.min(0.65, (n - 0.06) * 1.45));
+        tColScratch.lerp(cMoss, Math.min(0.65, (n - 0.06) * 1.45));
       }
-      col.multiplyScalar(0.86 + n * 0.18);
-      rowArr.push(mb.addVertex(new THREE.Vector3(x, y, z), col, tx * 8, tz * 6));
+      tColScratch.multiplyScalar(0.86 + n * 0.18);
+      rowArr.push(mb.addVertex(new THREE.Vector3(x, y, z), tColScratch, tx * 8, tz * 6));
     }
     gridIdx.push(rowArr);
   }
@@ -374,7 +376,8 @@ function buildIslandTerrainAndCliff(mats: ElephantaMats): THREE.Group {
       const x = -24.0 + tx * 48.0;
       const waveOff = Math.sin(tx * Math.PI * 3.1 + 0.6) * 0.65;
       const z = 11.4 + tz * 4.4 + waveOff * (1 - tz * 0.5);
-      arr.push(wb.addVertex(new THREE.Vector3(x, 0.28, z), cShallow.clone().lerp(cDeep, tz), tx * 6, tz * 2));
+      tColScratch.copy(cShallow).lerp(cDeep, tz);
+      arr.push(wb.addVertex(new THREE.Vector3(x, 0.28, z), tColScratch, tx * 6, tz * 2));
     }
     wGrid.push(arr);
   }
@@ -1577,6 +1580,8 @@ function buildUnifiedMaheshmurtiTorsoWallGeo(): THREE.BufferGeometry {
   const cMid = new THREE.Color(0x554e47);
   const cHigh = new THREE.Color(0x786e63);
   const cWall = new THREE.Color(0x332e2a);
+  const wallCol = new THREE.Color();
+  const bustCol = new THREE.Color();
   const tmp = new THREE.Color();
 
   for (let iv = 0; iv <= segV; iv++) {
@@ -1730,9 +1735,9 @@ function buildUnifiedMaheshmurtiTorsoWallGeo(): THREE.BufferGeometry {
       uvs[idx * 2 + 1] = fv * 2.2;
 
       const vShade = clamp01(ao);
-      const wallCol = cDeep.clone().lerp(cWall, sStep(vShade, 0.08, 0.8));
-      const bustCol = cDeep
-        .clone()
+      wallCol.copy(cDeep).lerp(cWall, sStep(vShade, 0.08, 0.8));
+      bustCol
+        .copy(cDeep)
         .lerp(cMid, sStep(vShade, 0.16, 0.74))
         .lerp(cHigh, sStep(vShade, 0.7, 1.0) * 0.52);
       tmp.copy(wallCol).lerp(bustCol, onBust);
@@ -4577,6 +4582,369 @@ function buildCave1GreatHall(mats: ElephantaMats): THREE.Group {
   return g;
 }
 
+async function buildCave1GreatHallAsync(
+  mats: ElephantaMats,
+  onProgress?: (detail: string) => void,
+  isCancelled?: () => boolean
+): Promise<THREE.Group | null> {
+  const g = new THREE.Group();
+  g.name = 'elephanta-cave1-great-hall';
+
+  const hallCenterZ = (HALL_FRONT_Z + HALL_BACK_Z) * 0.5;
+  const floorGeo = new THREE.BoxGeometry(HALL_W + 1.0, 0.44, HALL_DEPTH + 1.0, 36, 1, 32);
+  const flPos = floorGeo.attributes.position as THREE.BufferAttribute;
+  const flCol = new Float32Array(flPos.count * 3);
+  const fcDark = new THREE.Color(0x28231e);
+  const fcMid = new THREE.Color(0x4b433b);
+  const fcWorn = new THREE.Color(0x645a4f);
+  const fTmp = new THREE.Color();
+  for (let i = 0; i < flPos.count; i++) {
+    const vx = flPos.getX(i), vy = flPos.getY(i), vz = flPos.getZ(i);
+    const wz = vz + hallCenterZ;
+    let dispY = 0;
+    let wear = 0.5;
+    if (vy > 0) {
+      const distShrine = Math.hypot(vx - SHRINE_X, wz - SHRINE_Z);
+      const shrineMask = smoothstep((distShrine - 2.65) / 1.4);
+      const edgeMask = smoothstep(Math.min(HALL_W * 0.5 - Math.abs(vx), HALL_DEPTH * 0.5 - Math.abs(vz)) / 1.2);
+      const und = fbm3(vx * 0.52 + 0.4, 0.2, wz * 0.48 - 0.6, 3);
+      dispY = und * 0.022 * shrineMask * edgeMask;
+      const mainPath = 1 - smoothstep((Math.abs(vx) - 1.8) / 2.6);
+      const crossPath = 1 - smoothstep((Math.abs(wz + 10.6) - 1.6) / 2.2);
+      const edgeDark = smoothstep(Math.min(HALL_W * 0.5 - Math.abs(vx), HALL_DEPTH * 0.5 - Math.abs(vz)) / 2.8);
+      wear = Math.min(1, Math.max(0, 0.34 + 0.36 * edgeDark + 0.26 * Math.max(mainPath, crossPath) + und * 0.16));
+      flPos.setY(i, vy + dispY);
+    }
+    fTmp.copy(fcDark).lerp(fcMid, smoothstep(wear / 0.62)).lerp(fcWorn, smoothstep((wear - 0.55) / 0.45) * 0.6);
+    flCol[i * 3] = fTmp.r;
+    flCol[i * 3 + 1] = fTmp.g;
+    flCol[i * 3 + 2] = fTmp.b;
+  }
+  floorGeo.setAttribute('color', new THREE.BufferAttribute(flCol, 3));
+  floorGeo.computeVertexNormals();
+  const floor = new THREE.Mesh(floorGeo, mats.floorBasalt);
+  floor.position.set(0, FLOOR_Y - 0.22, hallCenterZ);
+  floor.receiveShadow = true;
+  floor.userData.skipAutoUV = true;
+  g.add(floor);
+
+  const sillGeo = makeChamferedBoxGeo(6.4, 0.08, 0.62, 0.04, 6, 1, 2);
+  paintArchBasalt(sillGeo, 0x25201b, 0x4f463d, 0x6b5f53, -0.04, 0.04, 0.005, 4.1);
+  const sill = new THREE.Mesh(sillGeo, mats.floorBasalt);
+  sill.position.set(0, FLOOR_Y - 0.015, HALL_FRONT_Z - 0.05);
+  sill.receiveShadow = true;
+  sill.userData.skipAutoUV = true;
+  g.add(sill);
+
+  onProgress?.('Excavating Great Hall ceiling & walls...');
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  const ceilGeo = new THREE.BoxGeometry(HALL_W + 2.2, 0.78, HALL_DEPTH + 2.2, 72, 1, 64);
+  const clPos = ceilGeo.attributes.position as THREE.BufferAttribute;
+  const clUv = ceilGeo.attributes.uv as THREE.BufferAttribute;
+  const clCol = new Float32Array(clPos.count * 3);
+  const ccDeep = new THREE.Color(0x342f2a);
+  const ccMid = new THREE.Color(0x524940);
+  const ccLite = new THREE.Color(0x6b6054);
+  const cTmp = new THREE.Color();
+  const beamXs = [-6.2, -3.1, 0, 3.1, 6.2];
+  const beamZs = [2.45, -1.6, -5.0, -8.4, -11.4];
+  for (let i = 0; i < clUv.count; i++) {
+    clUv.setXY(i, clUv.getX(i) * 3.5, clUv.getY(i) * 3.0);
+  }
+  for (let i = 0; i < clPos.count; i++) {
+    const vx = clPos.getX(i), vy = clPos.getY(i), vz = clPos.getZ(i);
+    const wz = vz + hallCenterZ;
+    let ao = 0.56;
+    if (vy < 0) {
+      const nearX = Math.min(...beamXs.map((bx) => Math.abs(vx - bx)));
+      const nearZ = Math.min(...beamZs.map((bz) => Math.abs(wz - bz)));
+      const ribZ = 1.0 - smoothstep((nearZ - 0.34) / 0.58);
+      const ribX = 1.0 - smoothstep((nearX - 0.30) / 0.52);
+      const ribDrop = Math.max(ribZ * 0.40, ribX * 0.36);
+
+      const edgeDistX = Math.max(0, HALL_W * 0.5 - Math.abs(vx));
+      const edgeDistBack = Math.max(0, wz - HALL_BACK_Z);
+      const edgeDist = Math.min(edgeDistX, edgeDistBack);
+      const coveDrop = (1.0 - smoothstep(edgeDist / 1.15)) * 0.36;
+
+      const nBroad = fbm3(vx * 0.36 + 2.1, 0.5, wz * 0.34 - 0.8, 3);
+      const nFine = fbm3(vx * 1.15 - 0.6, 0.9, wz * 1.12 + 0.4, 2);
+      const strata = Math.sin(vx * 0.65 + wz * 0.52 + nBroad * 1.4) * 0.022;
+      const drop = Math.max(ribDrop, coveDrop);
+      const noiseScale = ribDrop > 0.22 ? 0.24 : 1.0;
+      clPos.setY(i, vy + 0.06 - drop + (nBroad * 0.065 + nFine * 0.024 + strata) * noiseScale);
+
+      const bayLift = smoothstep(Math.min(nearX, nearZ) / 1.1) * 0.20;
+      const ribHighlight = ribDrop * 0.62;
+      const coveShade = (1.0 - smoothstep(edgeDist / 1.35)) * 0.22;
+      ao = Math.min(1, Math.max(0, 0.50 + bayLift + ribHighlight - coveShade + nBroad * 0.16));
+    }
+    cTmp.copy(ccDeep).lerp(ccMid, smoothstep(ao / 0.62)).lerp(ccLite, smoothstep((ao - 0.52) / 0.48) * 0.52);
+    clCol[i * 3] = cTmp.r;
+    clCol[i * 3 + 1] = cTmp.g;
+    clCol[i * 3 + 2] = cTmp.b;
+  }
+  ceilGeo.setAttribute('color', new THREE.BufferAttribute(clCol, 3));
+  ceilGeo.computeVertexNormals();
+  const ceil = new THREE.Mesh(ceilGeo, mats.ceilingBasalt);
+  ceil.position.set(0, FLOOR_Y + HALL_H + 0.36, hallCenterZ);
+  ceil.receiveShadow = true;
+  ceil.userData.skipAutoUV = true;
+  g.add(ceil);
+
+  const makeRockWall = (
+    w: number,
+    h: number,
+    d: number,
+    segX: number,
+    segY: number,
+    segZ: number,
+    faceAxis: 'x' | 'z',
+    faceSign: 1 | -1,
+    seed: number,
+    keepFlatMask?: (wx: number, wy: number, wz: number) => number,
+    ox = 0,
+    oy = 0,
+    oz = 0
+  ): THREE.Mesh => {
+    const geo = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
+    const p = geo.attributes.position as THREE.BufferAttribute;
+    const col = new Float32Array(p.count * 3);
+    const wDark = new THREE.Color(0x312c27);
+    const wMid = new THREE.Color(0x534a41);
+    const wHigh = new THREE.Color(0x6b6054);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const lx = p.getX(i), ly = p.getY(i), lz = p.getZ(i);
+      const wx = lx + ox, wy = ly + oy, wz = lz + oz;
+      const yn = (ly + h * 0.5) / h;
+      const mask = keepFlatMask ? keepFlatMask(wx, wy, wz) : 1.0;
+      const strata = Math.sin(wy * 2.9 + fbm3(wx * 0.35 + seed, wy * 0.25, wz * 0.35, 2) * 2.2) * 0.018;
+      const und = fbm3(wx * 0.58 + seed, wy * 0.72 - seed * 0.4, wz * 0.58 + seed * 0.6, 3);
+      const disp = (und * 0.036 + strata) * mask;
+      if (faceAxis === 'z' && lz * faceSign > d * 0.35) {
+        p.setZ(i, lz + faceSign * disp);
+      } else if (faceAxis === 'x' && lx * faceSign > w * 0.35) {
+        p.setX(i, lx + faceSign * disp);
+      }
+      const vAO = 0.76 + 0.24 * Math.sin(yn * Math.PI * 0.94 + 0.08);
+      const t = Math.min(1, Math.max(0, (0.48 + und * 0.22 + strata * 3.5) * vAO));
+      tmp.copy(wDark).lerp(wMid, smoothstep(t / 0.64)).lerp(wHigh, smoothstep((t - 0.58) / 0.42) * 0.42);
+      col[i * 3] = tmp.r;
+      col[i * 3 + 1] = tmp.g;
+      col[i * 3 + 2] = tmp.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mats.wallBasalt);
+    m.position.set(ox, oy, oz);
+    m.receiveShadow = true;
+    m.userData.skipAutoUV = true;
+    return m;
+  };
+
+  const rearWall = makeRockWall(
+    HALL_W + 1.4,
+    HALL_H + 0.6,
+    1.04,
+    24,
+    10,
+    1,
+    'z',
+    1,
+    1.7,
+    (wx, wy) => (wy < FLOOR_Y + 4.1 && Math.abs(wx) < 7.8 ? 0.12 : 1.0),
+    0,
+    FLOOR_Y + HALL_H * 0.5,
+    HALL_BACK_Z - 0.52
+  );
+  g.add(rearWall);
+  const rearDadoGeo = makeChamferedBoxGeo(HALL_W + 0.2, 0.36, 0.26, 0.07, 16, 2, 2);
+  paintArchBasalt(rearDadoGeo, 0x201c18, 0x3f3730, 0x574d43, -0.18, 0.18, 0.011, 2.3);
+  const rearDado = new THREE.Mesh(rearDadoGeo, mats.wallBasalt);
+  rearDado.position.set(0, FLOOR_Y + 0.16, HALL_BACK_Z + 0.05);
+  rearDado.receiveShadow = true;
+  rearDado.userData.skipAutoUV = true;
+  g.add(rearDado);
+
+  [-1, 1].forEach((s) => {
+    const ss = s as 1 | -1;
+    const fWall = makeRockWall(
+      5.16,
+      HALL_H + 0.28,
+      0.98,
+      10,
+      10,
+      2,
+      'z',
+      -1,
+      ss * 3.1,
+      (wx, wy) => (wy < FLOOR_Y + 3.8 && Math.abs(wx) > 4.2 && Math.abs(wx) < 7.6 ? 0.15 : 0.85),
+      s * 6.44,
+      FLOOR_Y + HALL_H * 0.5,
+      HALL_FRONT_Z
+    );
+    fWall.castShadow = true;
+    g.add(fWall);
+    const jambGeo = makeChamferedBoxGeo(0.46, HALL_H + 0.08, 1.08, 0.08, 4, 8, 4);
+    paintArchBasalt(jambGeo, 0x221e1a, 0x4c433a, 0x675b50, -HALL_H * 0.5, HALL_H * 0.5, 0.011, s * 1.4);
+    const jamb = new THREE.Mesh(jambGeo, mats.pillarBasalt);
+    jamb.position.set(s * 3.88, FLOOR_Y + HALL_H * 0.5, HALL_FRONT_Z + 0.04);
+    jamb.receiveShadow = true;
+    jamb.userData.skipAutoUV = true;
+    g.add(jamb);
+    const outerPilGeo = makeChamferedBoxGeo(0.64, HALL_H + 0.08, 1.06, 0.08, 4, 8, 4);
+    paintArchBasalt(outerPilGeo, 0x1e1a16, 0x3c352e, 0x554b42, -HALL_H * 0.5, HALL_H * 0.5, 0.012, s * 2.7);
+    const outerPil = new THREE.Mesh(outerPilGeo, mats.wallBasalt);
+    outerPil.position.set(s * 8.75, FLOOR_Y + HALL_H * 0.5, HALL_FRONT_Z + 0.06);
+    outerPil.receiveShadow = true;
+    outerPil.userData.skipAutoUV = true;
+    g.add(outerPil);
+  });
+
+  const entabGeo = makeChamferedBoxGeo(HALL_W + 1.5, 0.90, 1.58, 0.09, 20, 4, 4);
+  paintArchBasalt(entabGeo, 0x1f1b17, 0x3d362f, 0x564c42, -0.45, 0.45, 0.018, 4.9);
+  const entab = new THREE.Mesh(entabGeo, mats.wallBasalt);
+  entab.position.set(0, FLOOR_Y + HALL_H + 0.12, HALL_FRONT_Z + 0.34);
+  entab.castShadow = true;
+  entab.receiveShadow = true;
+  entab.userData.skipAutoUV = true;
+  g.add(entab);
+  const dripGeo = makeChamferedBoxGeo(HALL_W + 0.8, 0.24, 1.32, 0.06, 18, 2, 3);
+  paintArchBasalt(dripGeo, 0x221e1a, 0x4c433b, 0x695d51, -0.12, 0.12, 0.014, 5.5);
+  const dripCornice = new THREE.Mesh(dripGeo, mats.pillarBasalt);
+  dripCornice.position.set(0, FLOOR_Y + HALL_H - 0.30, HALL_FRONT_Z + 0.40);
+  dripCornice.userData.skipAutoUV = true;
+  g.add(dripCornice);
+
+  [-1, 1].forEach((s) => {
+    const ss = s as 1 | -1;
+    const inSide = (ss * -1) as 1 | -1;
+    const wx = s * (HALL_W * 0.5 + 0.48);
+    const backSeg = makeRockWall(
+      0.96,
+      HALL_H + 0.5,
+      10.8,
+      1,
+      10,
+      20,
+      'x',
+      inSide,
+      ss * 6.2,
+      (_wx, wy, wz) => (wy < FLOOR_Y + 3.9 && ((wz < -2.3 && wz > -6.5) || (wz < -7.2 && wz > -11.4)) ? 0.12 : 1.0),
+      wx,
+      FLOOR_Y + HALL_H * 0.5,
+      HALL_BACK_Z + 5.3
+    );
+    g.add(backSeg);
+    const frontSeg = makeRockWall(
+      0.96,
+      HALL_H + 0.5,
+      2.35,
+      1,
+      10,
+      6,
+      'x',
+      inSide,
+      ss * 7.8,
+      undefined,
+      wx,
+      FLOOR_Y + HALL_H * 0.5,
+      HALL_FRONT_Z - 1.1
+    );
+    g.add(frontSeg);
+    const sideHeaderGeo = makeChamferedBoxGeo(1.08, 1.18, 3.72, 0.09, 3, 4, 8);
+    paintArchBasalt(sideHeaderGeo, 0x1e1a16, 0x3b342d, 0x544b41, -0.59, 0.59, 0.016, ss * 9.1);
+    const sideHeader = new THREE.Mesh(sideHeaderGeo, mats.wallBasalt);
+    sideHeader.position.set(wx, FLOOR_Y + HALL_H - 0.55, -1.0);
+    sideHeader.receiveShadow = true;
+    sideHeader.userData.skipAutoUV = true;
+    g.add(sideHeader);
+
+    const sideDadoGeo = makeChamferedBoxGeo(0.28, 0.36, 10.8, 0.07, 2, 2, 14);
+    paintArchBasalt(sideDadoGeo, 0x1e1a16, 0x3e3730, 0x554c42, -0.18, 0.18, 0.011, s * 3.3);
+    const sideDado = new THREE.Mesh(sideDadoGeo, mats.wallBasalt);
+    sideDado.position.set(s * (HALL_W * 0.5 - 0.04), FLOOR_Y + 0.16, HALL_BACK_Z + 5.3);
+    sideDado.receiveShadow = true;
+    sideDado.userData.skipAutoUV = true;
+    g.add(sideDado);
+
+    [-1.6, -6.8, -11.9].forEach((pz, pi) => {
+      const pilGeo = makeChamferedBoxGeo(0.24, HALL_H, 0.42, 0.07, 2, 6, 3);
+      paintArchBasalt(pilGeo, 0x221e1a, 0x494139, 0x62574c, -HALL_H * 0.5, HALL_H * 0.5, 0.011, s * 5 + pi);
+      const pil = new THREE.Mesh(pilGeo, mats.wallBasalt);
+      pil.position.set(s * (HALL_W * 0.5 - 0.04), FLOOR_Y + HALL_H * 0.5, pz);
+      pil.receiveShadow = true;
+      pil.userData.skipAutoUV = true;
+      g.add(pil);
+    });
+  });
+
+  onProgress?.('Carving 6th-century monolithic mandapa pillars...');
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  [-3.1, 3.1].forEach((px, i) => {
+    const p = makeElephantaPillar(HALL_H - 0.34, 0.94, mats.pillarBasalt, mats.ceilingBasalt, i * 3.7 + 1.1);
+    p.position.set(px, FLOOR_Y, 2.45);
+    g.add(p);
+  });
+  const colRowsZ = [-1.6, -5.0, -8.4];
+  const colColsX = [-6.2, -3.1, 3.1, 6.2];
+  for (let ri = 0; ri < colRowsZ.length; ri++) {
+    const pz = colRowsZ[ri];
+    for (let ci = 0; ci < colColsX.length; ci++) {
+      const px = colColsX[ci];
+      if (Math.abs(px - SHRINE_X) < 2.8 && Math.abs(pz - SHRINE_Z) < 2.8) continue;
+      const p = makeElephantaPillar(HALL_H - 0.34, 0.89, mats.pillarBasalt, mats.ceilingBasalt, ri * 5.3 + ci * 2.9);
+      p.position.set(px, FLOOR_Y, pz);
+      g.add(p);
+    }
+    await yieldToMain();
+    if (isCancelled?.()) return null;
+  }
+
+  onProgress?.('Sculpting Sarvatobhadra Lingam shrine...');
+  const shrine = buildLingamShrine(mats);
+  shrine.position.set(SHRINE_X, FLOOR_Y, SHRINE_Z);
+  g.add(shrine);
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  onProgress?.('Sculpting Trimurti Sadashiva masterpiece...');
+  const trimurti = buildTrimurtiSadashiva(mats);
+  trimurti.position.set(0, FLOOR_Y, HALL_BACK_Z + 0.08);
+  g.add(trimurti);
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  const panels: Array<{ label: string; build: () => THREE.Group; pos: [number, number, number]; rotY?: number }> = [
+    { label: 'Gangadhara panel', build: () => makeGangadharaPanel(mats), pos: [-5.75, FLOOR_Y, HALL_BACK_Z + 0.14] },
+    { label: 'Ardhanarishvara panel', build: () => makeArdhanarishvaraPanel(mats), pos: [5.75, FLOOR_Y, HALL_BACK_Z + 0.14] },
+    { label: 'Nataraja panel', build: () => makeNatarajaPanel(mats), pos: [-5.85, FLOOR_Y, HALL_FRONT_Z - 0.42], rotY: Math.PI },
+    { label: 'Yogishvara panel', build: () => makeYogishvaraPanel(mats), pos: [5.85, FLOOR_Y, HALL_FRONT_Z - 0.42], rotY: Math.PI },
+    { label: 'Ravananugraha panel', build: () => makeRavananugrahaPanel(mats), pos: [HALL_W * 0.5 - 0.12, FLOOR_Y, -9.2], rotY: -Math.PI / 2 },
+    { label: 'Kalyanasundara panel', build: () => makeKalyanasundaraPanel(mats), pos: [HALL_W * 0.5 - 0.12, FLOOR_Y, -4.4], rotY: -Math.PI / 2 },
+    { label: 'Andhakasuravadha panel', build: () => makeAndhakasuravadhaPanel(mats), pos: [-HALL_W * 0.5 + 0.12, FLOOR_Y, -9.4], rotY: Math.PI / 2 },
+    { label: 'Umamaheshvara panel', build: () => makeUmamaheshvaraPanel(mats), pos: [-HALL_W * 0.5 + 0.12, FLOOR_Y, -4.6], rotY: Math.PI / 2 },
+  ];
+
+  for (let i = 0; i < panels.length; i++) {
+    const spec = panels[i];
+    onProgress?.(`Sculpting Shiva reliefs (${i + 1} / ${panels.length}: ${spec.label})...`);
+    const panelGrp = spec.build();
+    panelGrp.position.set(...spec.pos);
+    if (spec.rotY !== undefined) panelGrp.rotation.y = spec.rotY;
+    g.add(panelGrp);
+    await yieldToMain();
+    if (isCancelled?.()) return null;
+  }
+
+  return g;
+}
+
 // ---------- SUBSIDIARY & SECONDARY ROCK-CUT CAVES ----------
 function buildSecondaryCaves(mats: ElephantaMats): THREE.Group {
   const grp = new THREE.Group();
@@ -4832,11 +5200,8 @@ function buildIslandFloraAndBoulders(mats: ElephantaMats): THREE.Group {
   return grp;
 }
 
-// ---------- Main Exported Monument Builder ----------
-export function buildElephantaMonument(): THREE.Group {
-  const root = new THREE.Group();
-  root.name = 'elephanta-caves-complex';
-
+// ---------- Main Exported Monument Builders ----------
+function createElephantaMats(): ElephantaMats {
   // Dedicated natural volcanic basalt texture (ZERO repeating circles!)
   const cliffTex = makeMat(0x524940, { roughness: 0.96, texture: 'elephantaBasalt', normalScale: 1.05 });
   const basaltCliff = new THREE.MeshStandardMaterial({
@@ -4964,7 +5329,7 @@ export function buildElephantaMonument(): THREE.Group {
     floorBasalt.normalScale = new THREE.Vector2(0.62, 0.62);
   }
 
-  const mats: ElephantaMats = {
+  return {
     basaltCliff,
     wallStone: makeMat(0x4c443c, { roughness: 0.97, texture: 'elephantaBasalt', normalScale: 0.65 }),
     basaltDark: makeMat(0x36302b, { roughness: 0.97, texture: 'elephantaBasalt', normalScale: 0.62 }),
@@ -5010,11 +5375,45 @@ export function buildElephantaMonument(): THREE.Group {
     foliage: makeMat(0xffffff, { roughness: 0.94 }),
     trunk: makeMat(0x463628, { roughness: 0.96 }),
   };
+}
+
+export function buildElephantaMonument(): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'elephanta-caves-complex';
+  const mats = createElephantaMats();
 
   root.add(buildIslandTerrainAndCliff(mats));
   root.add(buildCave1GreatHall(mats));
   root.add(buildSecondaryCaves(mats));
   root.add(buildIslandFloraAndBoulders(mats));
 
-  return root;
+  return batchGroupMeshesByMaterial(root, 'elephanta-caves-complex');
 }
+
+export async function buildElephantaMonumentAsync(
+  onProgress?: (detail: string) => void,
+  isCancelled?: () => boolean
+): Promise<THREE.Group | null> {
+  const root = new THREE.Group();
+  root.name = 'elephanta-caves-complex';
+  const mats = createElephantaMats();
+
+  onProgress?.('Shaping Gharapuri Island basalt headland...');
+  root.add(buildIslandTerrainAndCliff(mats));
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  const hall = await buildCave1GreatHallAsync(mats, onProgress, isCancelled);
+  if (!hall || isCancelled?.()) return null;
+  root.add(hall);
+
+  onProgress?.('Adding secondary caves & island flora...');
+  root.add(buildSecondaryCaves(mats));
+  root.add(buildIslandFloraAndBoulders(mats));
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+
+  onProgress?.('Optimizing basalt geometry batches...');
+  return batchGroupMeshesByMaterial(root, 'elephanta-caves-complex');
+}
+

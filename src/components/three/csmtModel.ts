@@ -15,6 +15,7 @@ import {
   makePointedArchPanel,
   applyWorldBoxUVs,
 } from './helpers.ts';
+import { yieldToMain } from './textures.ts';
 
 /**
  * Second-pass reference-based architectural miniature reconstruction of
@@ -1828,6 +1829,7 @@ export function buildCSMTMonument(): THREE.Group {
 
   const out = new THREE.Group();
   out.name = 'csmt-mumbai-reconstruction';
+  out.userData.alreadyBatched = true;
   keepMeshes.forEach((km) => {
     out.attach(km);
   });
@@ -1848,3 +1850,17 @@ export function buildCSMTMonument(): THREE.Group {
   toDispose.forEach((geo) => geo.dispose());
   return out;
 }
+
+export async function buildCSMTMonumentAsync(
+  onProgress?: (detail: string) => void,
+  isCancelled?: () => boolean
+): Promise<THREE.Group | null> {
+  onProgress?.('Constructing Victorian Gothic terminus & dome...');
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+  const result = buildCSMTMonument();
+  await yieldToMain();
+  if (isCancelled?.()) return null;
+  return result;
+}
+

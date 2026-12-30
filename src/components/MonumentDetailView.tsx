@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -26,6 +26,7 @@ import {
   History,
   Wrench,
   Lightbulb,
+  Loader2,
 } from 'lucide-react';
 import {
   HeritageMonumentRecord,
@@ -33,9 +34,12 @@ import {
   EvidenceType,
   getSourcesByIds,
 } from '../data/heritage/index.ts';
-import { Monument3DViewer } from './Monument3DViewer.tsx';
 import { HeritageImage } from './HeritageImage.tsx';
 import { useUserData } from '../context/UserDataContext.tsx';
+
+const Monument3DViewer = React.lazy(() =>
+  import('./Monument3DViewer.tsx').then((m) => ({ default: m.Monument3DViewer }))
+);
 
 interface MonumentDetailViewProps {
   monument: HeritageMonumentRecord;
@@ -284,7 +288,43 @@ export const MonumentDetailView: React.FC<MonumentDetailViewProps> = ({
       {/* Section A: Interactive 3D Viewer */}
       {activeSection === '3d' && (
         <section className="space-y-4">
-          <Monument3DViewer monumentName={monument.name} asset={asset} />
+          <Suspense
+            fallback={
+              <div className="rounded-2xl overflow-hidden border border-[#dec0b7] dark:border-[#43352f] bg-[#1b1613] shadow-lg flex flex-col">
+                <div className="flex items-center justify-between px-4 py-3 bg-[#241d19] border-b border-white/10">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#d9cbc3]">
+                    <Box className="w-3.5 h-3.5 text-[#ff9c7d]" />
+                    <span>Solid 3D</span>
+                  </div>
+                  <span className="text-[11px] text-[#cbbab0]">Preparing 3D Viewer...</span>
+                </div>
+                <div className="h-[360px] sm:h-[440px] lg:h-[480px] flex flex-col items-center justify-center bg-[#1b1613] text-[#f3e9e1] px-6 text-center">
+                  <div className="w-full max-w-sm rounded-2xl border border-[#4a3930] bg-[#241d19] p-6 shadow-xl space-y-3">
+                    <div className="flex items-center justify-center gap-2.5 text-[#ff9c7d]">
+                      <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                      <span className="text-[11px] font-bold uppercase tracking-[0.16em]">
+                        Step 1 of 5
+                      </span>
+                    </div>
+                    <h4 className="font-serif text-lg font-bold text-[#faf4ef] leading-snug">
+                      {monument.name}
+                    </h4>
+                    <p className="text-xs font-semibold text-[#e8b49a]">
+                      Initializing 3D Viewport
+                    </p>
+                    <p className="text-xs text-[#cbbab0]">
+                      Loading Three.js engine in background...
+                    </p>
+                  </div>
+                </div>
+                <div className="px-4 py-2.5 bg-[#241d19] border-t border-white/10 text-[11px] text-[#d9cbc3]">
+                  Illustrative Architectural Reconstruction — Interactive 3D Workspace
+                </div>
+              </div>
+            }
+          >
+            <Monument3DViewer monumentName={monument.name} asset={asset} />
+          </Suspense>
           <div className="rounded-xl border border-[#dec0b7] dark:border-[#43352f] bg-[#f9f2ed] dark:bg-[#1b1512] p-4 flex flex-col sm:flex-row sm:items-start gap-3">
             <Info className="w-5 h-5 text-[#9f3c16] dark:text-[#ff8b66] shrink-0 mt-0.5" />
             <div className="space-y-1 text-sm">

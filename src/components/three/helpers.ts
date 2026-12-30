@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getProceduralTexturePair, TextureKey } from './textures.ts';
 
 /**
@@ -1650,3 +1651,127 @@ export function addHollowRectEnclosure(
   addBeveledBox(parent, wallThick, wallH, sideD, 0.02, mat, x - (outerW - wallThick) / 2, y, z);
   addBeveledBox(parent, wallThick, wallH, sideD, 0.02, mat, x + (outerW - wallThick) / 2, y, z);
 }
+
+/**
+ * Batch static meshes sharing identical Material + shadow/render flags into single merged BufferGeometries
+ * so complex caves render in ~20 draw calls instead of 1,500+ without changing a single triangle.
+ */
+export function batchGroupMeshesByMaterial(root: THREE.Group, outName?: string): THREE.Group {
+  root.updateMatrixWorld(true);
+
+  interface BatchBucket {
+    mat: THREE.Material;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    renderOrder: number;
+    meshes: THREE.Mesh[];
+  }
+
+  const buckets = new Map<string, BatchBucket>();
+  const keepMeshes: THREE.Object3D[] = [];
+
+  root.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh) return;
+    if ((m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material) || !m.geometry) {
+      keepMeshes.push(m);
+      return;
+    }
+    const mat = m.material;
+    const key = `${mat.uuid}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${m.renderOrder}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        mat,
+        castShadow: m.castShadow,
+        receiveShadow: m.receiveShadow,
+        renderOrder: m.renderOrder,
+        meshes: [],
+      };
+      buckets.set(key, bucket);
+    }
+    bucket.meshes.push(m);
+  });
+
+  const out = new THREE.Group();
+  out.name = outName || root.name;
+  out.userData.alreadyBatched = true;
+
+  keepMeshes.forEach((km) => {
+    out.attach(km);
+  });
+
+  buckets.forEach(({ mat, castShadow, receiveShadow, renderOrder, meshes }) => {
+    const std = mat as THREE.MeshStandardMaterial;
+    if (meshes.length === 1) {
+      const m = meshes[0];
+      if (!m.userData.skipAutoUV && std.map && (m.geometry.type === 'BoxGeometry' || m.geometry.type === 'ExtrudeGeometry')) {
+        applyWorldBoxUVs(m.geometry, 2.8);
+      }
+      out.attach(m);
+      return;
+    }
+
+    const wantsColor = Boolean(std.vertexColors) || meshes.some((m) => Boolean(m.geometry.attributes.color));
+    const prepared: THREE.BufferGeometry[] = [];
+    const originalsToDispose: THREE.BufferGeometry[] = [];
+
+    for (const m of meshes) {
+      const cloned = m.geometry.clone();
+      if (!m.userData.skipAutoUV && std.map && (m.geometry.type === 'BoxGeometry' || m.geometry.type === 'ExtrudeGeometry')) {
+        applyWorldBoxUVs(cloned, 2.8);
+      }
+      cloned.applyMatrix4(m.matrixWorld);
+      const nonIdx = cloned.index ? cloned.toNonIndexed() : cloned;
+      if (nonIdx !== cloned) cloned.dispose();
+
+      if (!nonIdx.attributes.normal) {
+        nonIdx.computeVertexNormals();
+      }
+      const posAttr = nonIdx.attributes.position;
+      if (!posAttr) {
+        nonIdx.dispose();
+        continue;
+      }
+      if (!nonIdx.attributes.uv) {
+        nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
+      }
+      if (wantsColor && !nonIdx.attributes.color) {
+        const white = new Float32Array(posAttr.count * 3);
+        white.fill(1);
+        nonIdx.setAttribute('color', new THREE.BufferAttribute(white, 3));
+      }
+      for (const attrKey of Object.keys(nonIdx.attributes)) {
+        if (
+          attrKey !== 'position' &&
+          attrKey !== 'normal' &&
+          attrKey !== 'uv' &&
+          !(wantsColor && attrKey === 'color')
+        ) {
+          nonIdx.deleteAttribute(attrKey);
+        }
+      }
+      prepared.push(nonIdx);
+      originalsToDispose.push(m.geometry);
+    }
+
+    const merged = prepared.length > 0 ? mergeGeometries(prepared, false) : null;
+    prepared.forEach((g) => g.dispose());
+
+    if (merged) {
+      originalsToDispose.forEach((g) => g.dispose());
+      const mergedMesh = new THREE.Mesh(merged, mat);
+      mergedMesh.castShadow = castShadow;
+      mergedMesh.receiveShadow = receiveShadow;
+      mergedMesh.renderOrder = renderOrder;
+      mergedMesh.userData.skipAutoUV = true;
+      out.add(mergedMesh);
+    } else {
+      // Safe fallback if any attributes failed to align
+      meshes.forEach((m) => out.attach(m));
+    }
+  });
+
+  return out;
+}
+
