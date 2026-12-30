@@ -1,30 +1,47 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   User as FirebaseUser,
   signInWithEmailAndPassword,
+  signInWithPopup,
   createUserWithEmailAndPassword,
+  updateProfile as updateFirebaseProfile,
+  sendEmailVerification,
+  applyActionCode,
   sendPasswordResetEmail,
   verifyPasswordResetCode,
   confirmPasswordReset,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   ActionCodeSettings,
   signOut,
   onAuthStateChanged,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db, OperationType, reportFirestoreError } from '../lib/firebase.ts';
-import { USER_AVATAR } from '../data/heritageData.ts';
+import { auth, db, googleProvider, OperationType, reportFirestoreError } from '../lib/firebase.ts';
+import { DEFAULT_USER_ROLE, isPrivilegedRole, isSelectableUserRole } from '../constants/roles.ts';
+import { deleteOwnedStorageAvatar, uploadProfileAvatar } from '../lib/profileStorage.ts';
+
+export type AuthState = 'loading' | 'authenticated' | 'unauthenticated';
+export type AccountStatus = 'Verified' | 'Pending Verification' | 'Suspended';
 
 export interface ScholarUser {
   id: string;
+  uid: string;
+  displayName: string;
   name: string;
   email: string;
+  photoURL: string;
+  avatar: string;
+  emailVerified: boolean;
+  authProvider: 'password' | 'google.com';
+  accountStatus: AccountStatus;
   scholarId: string;
   role: string;
   badge: string;
   registryNumber: string;
   department: string;
   institution: string;
-  avatar: string;
   memberSince: string;
   status: 'Verified' | 'Pending Review' | 'Guest';
   savedMonumentsCount: number;
@@ -34,129 +51,323 @@ export interface ScholarUser {
   updatedAt?: unknown;
 }
 
-export const DEMO_USERS: ScholarUser[] = [
-  {
-    id: 'aaradhy-chaudhari',
-    name: 'Aaradhy Chaudhari',
-    email: 'aaradhy6.chaudhari8b@gmail.com',
-    scholarId: 'ASI-SC-8821',
-    role: 'Scholar Citizen',
-    badge: 'ASI Gold Fellow',
-    registryNumber: '#IN-8821',
-    department: 'Western Deccan & Epigraphy Cell',
-    institution: 'Archaeological Survey of India (ASI)',
-    avatar: USER_AVATAR,
-    memberSince: 'October 2022',
-    status: 'Verified',
-    savedMonumentsCount: 28,
-    contributionsCount: 14,
-    fellowshipLevel: 'Senior Epigraphist Fellow',
-  },
-  {
-    id: 'meenakshi-sundaram',
-    name: 'Dr. Meenakshi Sundaram',
-    email: 'meenakshi.sundaram@heritagex.gov.in',
-    scholarId: 'UNESCO-TN-4190',
-    role: 'Chief Epigraphist & Dravidian Architecture Chair',
-    badge: 'UNESCO Archival Chair',
-    registryNumber: '#IN-4190',
-    department: 'Southern Dynasties & Chola Temple Studies',
-    institution: 'National Epigraphy Council & Madurai Kamaraj University',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80',
-    memberSince: 'March 2021',
-    status: 'Verified',
-    savedMonumentsCount: 64,
-    contributionsCount: 52,
-    fellowshipLevel: 'Distinguished Archival Scholar',
-  },
-  {
-    id: 'vikram-rawal',
-    name: 'Vikramaditya Rawal',
-    email: 'vikram.rawal@craftguild.org',
-    scholarId: 'GI-WB-2048',
-    role: 'GI Artisan Guild Trustee & Living Traditions Curator',
-    badge: 'National Master Artisan Trustee',
-    registryNumber: '#IN-2048',
-    department: 'Handloom, Metallurgy & Traditional Crafts',
-    institution: 'All India Handicrafts & Handlooms Board',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-    memberSince: 'January 2023',
-    status: 'Verified',
-    savedMonumentsCount: 41,
-    contributionsCount: 38,
-    fellowshipLevel: 'Master Artisan Trustee',
-  },
-];
-
-interface AuthActionResult {
+export interface AuthActionResult {
   success: boolean;
   notFound?: boolean;
+  cancelled?: boolean;
+  popupBlocked?: boolean;
+  verificationEmailSent?: boolean;
   message?: string;
 }
 
 interface AuthContextType {
   user: ScholarUser | null;
   firebaseUser: FirebaseUser | null;
+  authState: AuthState;
   isAuthenticated: boolean;
   authReady: boolean;
   isLoading: boolean;
+  emailVerified: boolean;
+  isGoogleUser: boolean;
   authError: string | null;
-  demoUsers: ScholarUser[];
-  login: (emailOrId: string, password?: string) => Promise<AuthActionResult>;
-  loginWithDemo: (demoUserId: string) => Promise<AuthActionResult>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthActionResult>;
+  loginWithGoogle: (rememberMe?: boolean) => Promise<AuthActionResult>;
   resetPassword: (email: string) => Promise<AuthActionResult>;
   verifyResetCode: (oobCode: string) => Promise<{ valid: boolean; email?: string; message?: string }>;
   confirmNewPassword: (oobCode: string, newPassword: string) => Promise<AuthActionResult>;
+  applyVerificationCode: (oobCode: string) => Promise<AuthActionResult>;
+  resendVerificationEmail: () => Promise<AuthActionResult>;
+  refreshEmailVerification: () => Promise<AuthActionResult & { verified?: boolean }>;
   signup: (formData: {
     name: string;
     email: string;
-    role: string;
-    institution: string;
-    password?: string;
+    password: string;
+    acceptedTerms: boolean;
+    role?: string;
+    institution?: string;
+    rememberMe?: boolean;
   }) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
   updateProfile: (
     updatedFields: Partial<
-      Pick<ScholarUser, 'name' | 'institution' | 'department' | 'avatar' | 'savedMonumentsCount' | 'contributionsCount'>
+      Pick<
+        ScholarUser,
+        'name' | 'role' | 'institution' | 'department' | 'avatar' | 'savedMonumentsCount' | 'contributionsCount'
+      >
     >
   ) => Promise<AuthActionResult>;
+  uploadAvatarPhoto: (
+    file: File,
+    onProgress?: (percent: number) => void
+  ) => Promise<{ success: boolean; url?: string; message?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const AUTH_STORAGE_KEY = 'heritagex_scholar_auth_session';
+const LEGACY_AUTH_STORAGE_KEY = 'heritagex_scholar_auth_session';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function buildProfilePayload(fbUser: FirebaseUser, matchedDemo?: ScholarUser): ScholarUser {
-  const randomRegNum = Math.floor(1000 + Math.random() * 9000);
-  if (matchedDemo) {
-    return {
-      ...matchedDemo,
-      id: fbUser.uid,
-      email: fbUser.email || matchedDemo.email,
-      status: 'Verified',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
+function deterministicSuffix(uid: string): string {
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) {
+    hash = (hash * 31 + uid.charCodeAt(i)) % 9000;
   }
+  return String(1000 + Math.abs(hash));
+}
+
+function resolveProviderId(fbUser: FirebaseUser): 'password' | 'google.com' {
+  const isGoogle = fbUser.providerData?.some((p) => p.providerId === 'google.com');
+  return isGoogle ? 'google.com' : 'password';
+}
+
+function pickSafeDisplayName(
+  fbUser: FirebaseUser,
+  candidates: Array<string | null | undefined>
+): string {
+  for (const candidate of candidates) {
+    const trimmed = (candidate || '').trim();
+    if (trimmed && trimmed !== fbUser.uid) {
+      return trimmed.slice(0, 120);
+    }
+  }
+  const emailHandle = (fbUser.email || '').split('@')[0]?.trim();
+  if (emailHandle && emailHandle !== fbUser.uid) {
+    return emailHandle.slice(0, 120);
+  }
+  return 'User';
+}
+
+function buildNewUserProfile(
+  fbUser: FirebaseUser,
+  overrides?: { name?: string; role?: string; institution?: string; authProvider?: 'password' | 'google.com' }
+): ScholarUser {
+  const provider = overrides?.authProvider ?? resolveProviderId(fbUser);
+  const regCode = deterministicSuffix(fbUser.uid);
+  const cleanName = pickSafeDisplayName(fbUser, [overrides?.name, fbUser.displayName]);
+  const cleanEmail = (fbUser.email || '').trim().slice(0, 160);
+  const cleanPhoto = (fbUser.photoURL || '').trim().slice(0, 1000);
+  const cleanInstitution = (overrides?.institution || 'Independent Heritage Member').trim().slice(0, 140);
+  const requestedRole = (overrides?.role || '').trim().slice(0, 100);
+  const cleanRole = isSelectableUserRole(requestedRole) ? requestedRole : DEFAULT_USER_ROLE;
+  const verified = Boolean(fbUser.emailVerified);
+
   return {
     id: fbUser.uid,
-    name: (fbUser.displayName || fbUser.email?.split('@')[0] || 'Scholar Citizen').slice(0, 120),
-    email: (fbUser.email || '').slice(0, 160),
-    scholarId: `ASI-SC-${randomRegNum}`,
-    role: 'Scholar Citizen',
-    badge: 'ASI Certified Fellow',
-    registryNumber: `#IN-${randomRegNum}`,
-    department: 'National Archival Registry',
-    institution: 'Archaeological Survey of India',
-    avatar: fbUser.photoURL || USER_AVATAR,
+    uid: fbUser.uid,
+    displayName: cleanName,
+    name: cleanName,
+    email: cleanEmail,
+    photoURL: cleanPhoto,
+    avatar: cleanPhoto,
+    emailVerified: verified,
+    authProvider: provider,
+    accountStatus: verified ? 'Verified' : 'Pending Verification',
+    scholarId: `ASI-SC-${regCode}`,
+    role: cleanRole,
+    badge: verified ? 'Verified Member' : 'Verification Pending',
+    registryNumber: `#IN-${regCode}`,
+    department:
+      cleanInstitution && cleanInstitution !== 'Independent Heritage Member'
+        ? `${cleanInstitution} Cell`.slice(0, 120)
+        : 'National Archival Registry',
+    institution: cleanInstitution,
     memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-    status: 'Verified',
+    status: verified ? 'Verified' : 'Pending Review',
     savedMonumentsCount: 0,
     contributionsCount: 0,
-    fellowshipLevel: 'Certified Research Fellow',
+    fellowshipLevel: 'Citizen Scholar',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+}
+
+function normalizeUserDoc(raw: Partial<ScholarUser>, fbUser: FirebaseUser): ScholarUser {
+  const regCode = deterministicSuffix(fbUser.uid);
+  const verified = Boolean(fbUser.emailVerified);
+  const provider = raw.authProvider ?? resolveProviderId(fbUser);
+  const resolvedName = pickSafeDisplayName(fbUser, [raw.displayName, raw.name, fbUser.displayName]);
+  const hasExplicitAvatar = typeof raw.avatar === 'string' || typeof raw.photoURL === 'string';
+  const resolvedPhoto = hasExplicitAvatar
+    ? ((raw.avatar || raw.photoURL || '') as string).trim().slice(0, 1000)
+    : (fbUser.photoURL || '').trim().slice(0, 1000);
+
+  return {
+    id: fbUser.uid,
+    uid: raw.uid || fbUser.uid,
+    displayName: resolvedName,
+    name: resolvedName,
+    email: (raw.email || fbUser.email || '').slice(0, 160),
+    photoURL: resolvedPhoto,
+    avatar: resolvedPhoto,
+    emailVerified: verified,
+    authProvider: provider,
+    accountStatus: raw.accountStatus === 'Suspended' ? 'Suspended' : verified ? 'Verified' : 'Pending Verification',
+    scholarId: raw.scholarId || `ASI-SC-${regCode}`,
+    role: raw.role || DEFAULT_USER_ROLE,
+    badge: verified ? (raw.badge && raw.badge !== 'Verification Pending' ? raw.badge : 'Verified Member') : 'Verification Pending',
+    registryNumber: raw.registryNumber || `#IN-${regCode}`,
+    department: raw.department || 'National Archival Registry',
+    institution: raw.institution || 'Independent Heritage Member',
+    memberSince: raw.memberSince || new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    status: verified ? 'Verified' : 'Pending Review',
+    savedMonumentsCount: typeof raw.savedMonumentsCount === 'number' ? raw.savedMonumentsCount : 0,
+    contributionsCount: typeof raw.contributionsCount === 'number' ? raw.contributionsCount : 0,
+    fellowshipLevel: raw.fellowshipLevel || 'Citizen Scholar',
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}
+
+function getActionCodeSettings(tab: 'login' | 'verify' = 'login'): ActionCodeSettings | undefined {
+  if (typeof window === 'undefined' || !window.location.origin) return undefined;
+  return {
+    url: `${window.location.origin}/?tab=${tab}`,
+    handleCodeInApp: false,
+  };
+}
+
+async function sendVerificationWithFallback(fbUser: FirebaseUser): Promise<boolean> {
+  const settings = getActionCodeSettings('login');
+  try {
+    if (settings) {
+      try {
+        await sendEmailVerification(fbUser, settings);
+        return true;
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
+          await sendEmailVerification(fbUser);
+          return true;
+        }
+        throw err;
+      }
+    }
+    await sendEmailVerification(fbUser);
+    return true;
+  } catch (err) {
+    console.warn('Could not send verification email:', err);
+    return false;
+  }
+}
+
+function mapFirebaseAuthError(
+  err: unknown,
+  action: 'signin' | 'signup' | 'google' | 'reset' | 'verify'
+): AuthActionResult {
+  const code = (err as { code?: string })?.code || '';
+
+  switch (code) {
+    case 'auth/invalid-email':
+      return { success: false, message: 'Please enter a valid email address.' };
+    case 'auth/user-disabled':
+      return { success: false, message: 'This account has been disabled. Please contact support for assistance.' };
+    case 'auth/user-not-found':
+      if (action === 'reset') {
+        return {
+          success: true,
+          message:
+            'If an account exists for this email address, a password reset link has been sent to your inbox.',
+        };
+      }
+      return {
+        success: false,
+        notFound: true,
+        message: 'No account was found with this email address. You can create a new account below.',
+      };
+    case 'auth/wrong-password':
+      return {
+        success: false,
+        message: 'Incorrect password. Please try again or reset your password.',
+      };
+    case 'auth/invalid-credential':
+      return {
+        success: false,
+        notFound: true,
+        message: 'The email or password you entered is incorrect. Please check your details or create a new account.',
+      };
+    case 'auth/email-already-in-use':
+      return {
+        success: false,
+        message: 'An account with this email address already exists. Please sign in instead.',
+      };
+    case 'auth/weak-password':
+      return {
+        success: false,
+        message: 'Password is too weak. Use at least 6 characters with a mix of letters and numbers.',
+      };
+    case 'auth/too-many-requests':
+      return {
+        success: false,
+        message: 'Too many attempts were made. Please wait a few minutes and try again.',
+      };
+    case 'auth/network-request-failed':
+      return {
+        success: false,
+        message: 'Unable to reach the authentication service due to a network error. Please check your connection.',
+      };
+    case 'auth/popup-blocked':
+      return {
+        success: false,
+        popupBlocked: true,
+        message: 'The Google sign-in window was blocked by your browser. Allow popups for this site and try again.',
+      };
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return {
+        success: false,
+        cancelled: true,
+        message: 'Google sign-in was cancelled before completing. Click Continue with Google whenever you are ready.',
+      };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        success: false,
+        message:
+          'An account already exists with this email address using a different sign-in method. Try signing in with your email and password.',
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        success: false,
+        message:
+          'Google sign-in is not yet authorized for this web domain in Firebase Authentication settings.',
+      };
+    case 'auth/operation-not-allowed':
+      return {
+        success: false,
+        message:
+          action === 'google'
+            ? 'Google sign-in is currently disabled in Firebase Authentication configuration.'
+            : 'Email and password authentication is currently disabled in Firebase Authentication configuration.',
+      };
+    case 'auth/expired-action-code':
+      return {
+        success: false,
+        message: 'This link has expired. Please request a fresh email link.',
+      };
+    case 'auth/invalid-action-code':
+      return {
+        success: false,
+        message: 'This link is invalid or has already been used.',
+      };
+    case 'auth/requires-recent-login':
+      return {
+        success: false,
+        message: 'For your security, please sign out and sign back in before retrying this change.',
+      };
+    default:
+      if (action === 'google') {
+        return { success: false, message: 'Could not complete Google sign-in. Please try again.' };
+      }
+      if (action === 'signup') {
+        return { success: false, message: 'Could not create your account right now. Please try again.' };
+      }
+      if (action === 'reset') {
+        return { success: false, message: 'Could not send a password reset email right now. Please try again.' };
+      }
+      if (action === 'verify') {
+        return { success: false, message: 'Could not verify this action link. Please request a new email.' };
+      }
+      return { success: false, message: 'Sign-in could not be completed. Please verify your details and try again.' };
+  }
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -166,266 +377,285 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Clean up any legacy spoofed local session until Firebase Auth confirms identity
+  // Authoritative Firebase Auth listener — strictly isolated per device/browser profile
   useEffect(() => {
+    try {
+      // Purge any legacy spoofed/cached session storage object from earlier builds
+      localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+
+    let active = true;
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      setFirebaseUser(fbUser);
+      if (!active) return;
       setAuthError(null);
 
-      if (fbUser) {
-        const userPath = `users/${fbUser.uid}`;
-        try {
-          const userDocRef = doc(db, 'users', fbUser.uid);
-          const snap = await getDoc(userDocRef);
-
-          if (snap.exists()) {
-            const data = snap.data() as ScholarUser;
-            setUser(data);
-            try {
-              localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...data, createdAt: undefined, updatedAt: undefined }));
-            } catch {
-              // ignore storage errors
-            }
-          } else {
-            const matchedDemo = DEMO_USERS.find(
-              (d) => d.email.toLowerCase() === fbUser.email?.toLowerCase()
-            );
-            const newUserDoc = buildProfilePayload(fbUser, matchedDemo);
-            await setDoc(userDocRef, newUserDoc);
-            setUser(newUserDoc);
-            try {
-              localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...newUserDoc, createdAt: undefined, updatedAt: undefined }));
-            } catch {
-              // ignore storage errors
-            }
-          }
-        } catch (err) {
-          const friendlyMsg = reportFirestoreError(
-            err,
-            OperationType.GET,
-            userPath,
-            'Signed in, but could not load your scholar profile from Cloud Firestore.'
-          );
-          setAuthError(friendlyMsg);
-          // Still expose minimal authenticated user identity from Firebase Auth without fake privileges
-          setUser({
-            id: fbUser.uid,
-            name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Scholar Citizen',
-            email: fbUser.email || '',
-            scholarId: 'ASI-PENDING',
-            role: 'Scholar Citizen',
-            badge: 'Authenticated User',
-            registryNumber: '#IN-PENDING',
-            department: 'National Archival Registry',
-            institution: 'HeritageX Member',
-            avatar: fbUser.photoURL || USER_AVATAR,
-            memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-            status: 'Pending Review',
-            savedMonumentsCount: 0,
-            contributionsCount: 0,
-            fellowshipLevel: 'Member',
-          });
-        }
-      } else {
+      if (!fbUser) {
+        setFirebaseUser(null);
         setUser(null);
-        try {
-          localStorage.removeItem(AUTH_STORAGE_KEY);
-        } catch {
-          // ignore storage errors
-        }
+        setAuthReady(true);
+        setIsLoading(false);
+        return;
       }
 
-      setAuthReady(true);
-      setIsLoading(false);
+      setFirebaseUser(fbUser);
+      const userPath = `users/${fbUser.uid}`;
+
+      try {
+        const userDocRef = doc(db, 'users', fbUser.uid);
+        const snap = await getDoc(userDocRef);
+        if (!active) return;
+
+        if (snap.exists()) {
+          const raw = snap.data() as Partial<ScholarUser>;
+          const normalized = normalizeUserDoc(raw, fbUser);
+          // Sync verified flag into Firestore once Firebase Auth confirms emailVerified
+          if (fbUser.emailVerified && (!raw.emailVerified || raw.accountStatus !== 'Verified' || raw.status !== 'Verified')) {
+            try {
+              await updateDoc(userDocRef, {
+                emailVerified: true,
+                accountStatus: 'Verified',
+                status: 'Verified',
+                updatedAt: serverTimestamp(),
+              });
+            } catch {
+              // non-fatal sync warning
+            }
+          }
+          if (active) setUser(normalized);
+        } else {
+          const createdProfile = buildNewUserProfile(fbUser);
+          await setDoc(userDocRef, createdProfile);
+          if (active) setUser(createdProfile);
+        }
+      } catch (err) {
+        const friendlyMsg = reportFirestoreError(
+          err,
+          OperationType.GET,
+          userPath,
+          'Signed in, but could not load your profile from Cloud Firestore.'
+        );
+        if (active) {
+          setAuthError(friendlyMsg);
+          setUser(normalizeUserDoc({}, fbUser));
+        }
+      } finally {
+        if (active) {
+          setAuthReady(true);
+          setIsLoading(false);
+        }
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
-  // Login using Firebase Authentication & Cloud Firestore profile lookup
-  const login = async (emailOrId: string, password = ''): Promise<AuthActionResult> => {
-    const clean = emailOrId.trim();
-    if (!clean) {
-      return { success: false, message: 'Please enter your Archival Email or Scholar ID.' };
+  const applySessionPersistence = async (rememberMe: boolean) => {
+    try {
+      await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
+    } catch (err) {
+      console.warn('Persistence configuration fallback:', err);
+    }
+  };
+
+  // Manual Email/Password Login
+  const login = async (email: string, password: string, rememberMe = true): Promise<AuthActionResult> => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      return { success: false, message: 'Please enter your email address.' };
+    }
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      return { success: false, message: 'Please enter a valid email address.' };
     }
     if (!password) {
-      return { success: false, message: 'Please enter your Archival Security Passcode.' };
-    }
-
-    let targetEmail = clean;
-    const demoMatch = DEMO_USERS.find(
-      (d) =>
-        d.scholarId.toLowerCase() === clean.toLowerCase() ||
-        d.registryNumber.toLowerCase() === clean.toLowerCase() ||
-        d.email.toLowerCase() === clean.toLowerCase()
-    );
-    if (demoMatch) {
-      targetEmail = demoMatch.email;
+      return { success: false, message: 'Please enter your password.' };
     }
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, targetEmail, password);
-      const uid = userCredential.user.uid;
-      const userPath = `users/${uid}`;
+      await applySessionPersistence(rememberMe);
+      const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const fbUser = userCredential.user;
+      const userPath = `users/${fbUser.uid}`;
 
       try {
-        const userDocRef = doc(db, 'users', uid);
+        const userDocRef = doc(db, 'users', fbUser.uid);
         const snap = await getDoc(userDocRef);
         if (snap.exists()) {
-          setUser(snap.data() as ScholarUser);
+          const normalized = normalizeUserDoc(snap.data() as Partial<ScholarUser>, fbUser);
+          setUser(normalized);
         } else {
-          const seededProfile = buildProfilePayload(userCredential.user, demoMatch);
-          await setDoc(userDocRef, seededProfile);
-          setUser(seededProfile);
+          const newProfile = buildNewUserProfile(fbUser, { authProvider: 'password' });
+          await setDoc(userDocRef, newProfile);
+          setUser(newProfile);
         }
       } catch (fsErr) {
         const msg = reportFirestoreError(
           fsErr,
           OperationType.GET,
           userPath,
-          'Authenticated, but could not synchronize profile with Firestore.'
+          'Signed in, but could not synchronize your profile with Cloud Firestore.'
         );
         setAuthError(msg);
       }
 
       return { success: true };
     } catch (err: unknown) {
-      const fbErr = err as { code?: string; message?: string };
-      console.error('Firebase Auth Login Error:', fbErr.code, fbErr.message);
-
-      if (fbErr.code === 'auth/user-not-found' || fbErr.code === 'auth/invalid-email') {
-        return {
-          success: false,
-          notFound: true,
-          message: 'No archival account found for this email address. Please register below.',
-        };
-      }
-
-      if (fbErr.code === 'auth/wrong-password') {
-        return {
-          success: false,
-          notFound: false,
-          message: 'Incorrect security passcode. Please try again or use password reset.',
-        };
-      }
-
-      if (fbErr.code === 'auth/invalid-credential') {
-        return {
-          success: false,
-          notFound: true,
-          message:
-            'Invalid email or passcode. Check your credentials, reset your passcode, or register a new account.',
-        };
-      }
-
-      if (fbErr.code === 'auth/too-many-requests') {
-        return {
-          success: false,
-          notFound: false,
-          message: 'Temporarily locked due to multiple failed attempts. Please wait a moment and try again.',
-        };
-      }
-
-      if (fbErr.code === 'auth/operation-not-allowed') {
-        return {
-          success: false,
-          notFound: false,
-          message:
-            'Email/Password sign-in is not enabled in Firebase Console yet. Enable it under Authentication > Sign-in method.',
-        };
-      }
-
-      if (fbErr.code === 'auth/network-request-failed') {
-        return {
-          success: false,
-          notFound: false,
-          message: 'Network error while reaching Firebase Authentication. Please check your connection.',
-        };
-      }
-
-      return {
-        success: false,
-        notFound: false,
-        message: fbErr.message || 'Authentication failed. Please verify your credentials.',
-      };
+      return mapFirebaseAuthError(err, 'signin');
     }
   };
 
-  // Demo login uses real Firebase Authentication without local state spoofing on failure.
-  const loginWithDemo = async (demoUserId: string): Promise<AuthActionResult> => {
-    const demo = DEMO_USERS.find((u) => u.id === demoUserId) || DEMO_USERS[0];
-    const demoPassword = 'HeritageX@2026';
+  // Google Sign-In / Registration via Firebase GoogleAuthProvider
+  const loginWithGoogle = async (rememberMe = true): Promise<AuthActionResult> => {
+    try {
+      await applySessionPersistence(rememberMe);
+      const cred = await signInWithPopup(auth, googleProvider);
+      const fbUser = cred.user;
+      const userPath = `users/${fbUser.uid}`;
+
+      try {
+        const userDocRef = doc(db, 'users', fbUser.uid);
+        const snap = await getDoc(userDocRef);
+        if (snap.exists()) {
+          // Returning Google user — preserve existing profile document, never create duplicates
+          const existing = snap.data() as Partial<ScholarUser>;
+          const normalized = normalizeUserDoc(existing, fbUser);
+          if (fbUser.emailVerified && (!existing.emailVerified || existing.accountStatus !== 'Verified')) {
+            try {
+              await updateDoc(userDocRef, {
+                emailVerified: true,
+                accountStatus: 'Verified',
+                status: 'Verified',
+                updatedAt: serverTimestamp(),
+              });
+            } catch {
+              // ignore non-critical verification sync error
+            }
+          }
+          setUser(normalized);
+          return { success: true, message: `Welcome back, ${normalized.displayName}.` };
+        }
+
+        // First-time Google user — create corresponding Firestore user document using UID
+        const newProfile = buildNewUserProfile(fbUser, { authProvider: 'google.com' });
+        await setDoc(userDocRef, newProfile);
+        setUser(newProfile);
+        return { success: true, message: `Account created and signed in as ${newProfile.displayName}.` };
+      } catch (fsErr) {
+        const msg = reportFirestoreError(
+          fsErr,
+          OperationType.WRITE,
+          userPath,
+          'Signed in with Google, but could not create or load your Firestore profile.'
+        );
+        setAuthError(msg);
+        return {
+          success: true,
+          message: 'Signed in with Google, though profile sync encountered a database permission or network issue.',
+        };
+      }
+    } catch (err: unknown) {
+      return mapFirebaseAuthError(err, 'google');
+    }
+  };
+
+  // Manual Email/Password Registration
+  const signup = async (formData: {
+    name: string;
+    email: string;
+    password: string;
+    acceptedTerms: boolean;
+    role?: string;
+    institution?: string;
+    rememberMe?: boolean;
+  }): Promise<AuthActionResult> => {
+    const cleanName = formData.name.trim();
+    const cleanEmail = formData.email.trim();
+    const password = formData.password || '';
+    const requestedRole = (formData.role || DEFAULT_USER_ROLE).trim();
+    const cleanInstitution = (formData.institution || 'Independent Heritage Member').trim();
+
+    if (!cleanName || cleanName.length < 2) {
+      return { success: false, message: 'Please enter your full name (at least 2 characters).' };
+    }
+    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+      return { success: false, message: 'Please enter a valid email address.' };
+    }
+    if (!password || password.length < 6) {
+      return { success: false, message: 'Password must be at least 6 characters long.' };
+    }
+    if (!isSelectableUserRole(requestedRole) || isPrivilegedRole(requestedRole)) {
+      return {
+        success: false,
+        message: 'Please select one of the supported HeritageX community roles.',
+      };
+    }
+    if (!formData.acceptedTerms) {
+      return { success: false, message: 'Please accept the Terms of Service and Privacy Policy to register.' };
+    }
+
+    const cleanRole = requestedRole;
 
     try {
-      const cred = await signInWithEmailAndPassword(auth, demo.email, demoPassword);
-      const userDocRef = doc(db, 'users', cred.user.uid);
-      const snap = await getDoc(userDocRef);
-      if (snap.exists()) {
-        setUser(snap.data() as ScholarUser);
-      } else {
-        const seeded = buildProfilePayload(cred.user, demo);
-        await setDoc(userDocRef, seeded);
-        setUser(seeded);
-      }
-      return { success: true, message: `Signed in as ${demo.name} via Firebase Auth.` };
-    } catch (err: unknown) {
-      const fbErr = err as { code?: string; message?: string };
+      await applySessionPersistence(formData.rememberMe !== false);
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      const fbUser = cred.user;
 
-      if (fbErr.code === 'auth/user-not-found') {
-        try {
-          const newCred = await createUserWithEmailAndPassword(auth, demo.email, demoPassword);
-          const seeded = buildProfilePayload(newCred.user, demo);
-          await setDoc(doc(db, 'users', newCred.user.uid), seeded);
-          setUser(seeded);
-          return { success: true, message: `Created & signed into demo account (${demo.email}).` };
-        } catch (createErr: unknown) {
-          const cErr = createErr as { code?: string; message?: string };
-          return {
-            success: false,
-            message:
-              cErr.code === 'auth/operation-not-allowed'
-                ? 'Enable Email/Password authentication in Firebase Console to use demo accounts.'
-                : cErr.message || 'Could not provision demo account in Firebase Authentication.',
-          };
-        }
+      // Update Firebase Auth displayName immediately
+      try {
+        await updateFirebaseProfile(fbUser, { displayName: cleanName.slice(0, 120) });
+      } catch (profileErr) {
+        console.warn('Could not update Firebase displayName:', profileErr);
       }
 
-      if (fbErr.code === 'auth/operation-not-allowed') {
-        return {
-          success: false,
-          message:
-            'Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication > Sign-in method.',
-        };
+      // Create Firestore profile document keyed by authenticated UID (never store plaintext password)
+      const newProfile = buildNewUserProfile(fbUser, {
+        name: cleanName,
+        role: cleanRole,
+        institution: cleanInstitution,
+        authProvider: 'password',
+      });
+
+      try {
+        await setDoc(doc(db, 'users', fbUser.uid), newProfile);
+        setUser(newProfile);
+      } catch (fsErr) {
+        const msg = reportFirestoreError(
+          fsErr,
+          OperationType.CREATE,
+          `users/${fbUser.uid}`,
+          'Account created, but we could not initialize your profile record in Cloud Firestore.'
+        );
+        setAuthError(msg);
       }
 
-      if (fbErr.code === 'auth/invalid-credential' || fbErr.code === 'auth/wrong-password') {
-        return {
-          success: false,
-          message: `Demo account (${demo.email}) already exists with a different password or requires manual sign-in. No local fallback session was created for security.`,
-        };
-      }
+      // Send email verification link
+      const verificationEmailSent = await sendVerificationWithFallback(fbUser);
 
       return {
-        success: false,
-        message: fbErr.message || 'Demo sign-in failed against Firebase Authentication.',
+        success: true,
+        verificationEmailSent,
+        message: verificationEmailSent
+          ? 'Account created! A verification email has been sent to your inbox.'
+          : 'Account created! Check your account status below to send or confirm your verification email.',
       };
+    } catch (err: unknown) {
+      return mapFirebaseAuthError(err, 'signup');
     }
   };
 
-  // Real Firebase Auth password reset email with continue URL pointing back to HeritageX
+  // Password reset via Firebase Auth sendPasswordResetEmail
   const resetPassword = async (email: string): Promise<AuthActionResult> => {
     const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      return { success: false, message: 'Please enter your registered archival email address.' };
+    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+      return { success: false, message: 'Please enter a valid registered email address.' };
     }
 
-    const actionCodeSettings: ActionCodeSettings | undefined =
-      typeof window !== 'undefined' && window.location.origin
-        ? {
-            url: `${window.location.origin}/?tab=login`,
-            handleCodeInApp: false,
-          }
-        : undefined;
+    const actionCodeSettings = getActionCodeSettings('login');
 
     try {
       if (actionCodeSettings) {
@@ -433,8 +663,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await sendPasswordResetEmail(auth, cleanEmail, actionCodeSettings);
         } catch (redirectErr: unknown) {
           const rErr = redirectErr as { code?: string };
-          if (rErr.code === 'auth/unauthorized-continue-uri' || rErr.code === 'auth/invalid-continue-uri') {
-            // Gracefully fall back if current origin isn't added to Firebase Console Authorized domains yet
+          if (
+            rErr.code === 'auth/unauthorized-continue-uri' ||
+            rErr.code === 'auth/invalid-continue-uri'
+          ) {
             await sendPasswordResetEmail(auth, cleanEmail);
           } else {
             throw redirectErr;
@@ -446,44 +678,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: true,
         message:
-          'If an account exists for this email address, a Firebase password reset link has been sent to your inbox.',
+          'If an account exists for this email address, a password reset link has been sent to your inbox.',
       };
     } catch (err: unknown) {
-      const fbErr = err as { code?: string; message?: string };
-      console.error('Firebase Password Reset Error:', fbErr.code, fbErr.message);
-
-      if (fbErr.code === 'auth/invalid-email') {
-        return { success: false, message: 'Please enter a valid email address.' };
-      }
-      if (fbErr.code === 'auth/too-many-requests') {
-        return {
-          success: false,
-          message: 'Too many reset requests. Please wait a few minutes before trying again.',
-        };
-      }
-      if (fbErr.code === 'auth/network-request-failed') {
-        return {
-          success: false,
-          message: 'Network error while sending reset email. Please check your connection.',
-        };
-      }
-      if (fbErr.code === 'auth/user-not-found') {
-        // Avoid email enumeration in UI copy
-        return {
-          success: true,
-          message:
-            'If an account exists for this email address, a Firebase password reset link has been sent to your inbox.',
-        };
-      }
-
-      return {
-        success: false,
-        message: fbErr.message || 'Could not send password reset email. Please try again.',
-      };
+      return mapFirebaseAuthError(err, 'reset');
     }
   };
 
-  // Validate password reset oobCode from email link
   const verifyResetCode = async (
     oobCode: string
   ): Promise<{ valid: boolean; email?: string; message?: string }> => {
@@ -495,33 +696,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const email = await verifyPasswordResetCode(auth, cleanCode);
       return { valid: true, email };
     } catch (err: unknown) {
-      const fbErr = err as { code?: string; message?: string };
-      if (fbErr.code === 'auth/expired-action-code') {
-        return {
-          valid: false,
-          message: 'This password reset link has expired. Please request a new reset email.',
-        };
-      }
-      if (fbErr.code === 'auth/invalid-action-code') {
-        return {
-          valid: false,
-          message: 'This password reset link is invalid or has already been used.',
-        };
-      }
-      if (fbErr.code === 'auth/user-disabled') {
-        return {
-          valid: false,
-          message: 'This account has been disabled. Please contact support.',
-        };
-      }
-      return {
-        valid: false,
-        message: fbErr.message || 'Could not validate this password reset link.',
-      };
+      const mapped = mapFirebaseAuthError(err, 'reset');
+      return { valid: false, message: mapped.message };
     }
   };
 
-  // Confirm new password using Firebase Auth oobCode
   const confirmNewPassword = async (
     oobCode: string,
     newPassword: string
@@ -536,129 +715,133 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await confirmPasswordReset(auth, oobCode.trim(), newPassword);
       return {
         success: true,
-        message: 'Your password has been updated. You can now sign in with your new passcode.',
+        message: 'Your password has been updated. You can now sign in with your new password.',
       };
     } catch (err: unknown) {
-      const fbErr = err as { code?: string; message?: string };
-      if (fbErr.code === 'auth/expired-action-code') {
-        return {
-          success: false,
-          message: 'This reset link expired before completion. Please request a new link.',
-        };
-      }
-      if (fbErr.code === 'auth/invalid-action-code') {
-        return {
-          success: false,
-          message: 'This reset link is invalid or was already used.',
-        };
-      }
-      if (fbErr.code === 'auth/weak-password') {
-        return {
-          success: false,
-          message: 'Password is too weak. Please choose a stronger password (at least 6 characters).',
-        };
-      }
-      return {
-        success: false,
-        message: fbErr.message || 'Could not update password. Please request a new reset link.',
-      };
+      return mapFirebaseAuthError(err, 'reset');
     }
   };
 
-  // Sign up creates user in Firebase Auth and profile in Cloud Firestore
-  const signup = async (formData: {
-    name: string;
-    email: string;
-    role: string;
-    institution: string;
-    password?: string;
-  }): Promise<AuthActionResult> => {
-    const email = formData.email.trim();
-    const password = formData.password || '';
-    const cleanName = formData.name.trim();
-    const cleanInstitution = formData.institution.trim();
-    const cleanRole = formData.role.trim();
-
-    if (!cleanName) {
-      return { success: false, message: 'Please enter your full name.' };
+  const applyVerificationCode = async (oobCode: string): Promise<AuthActionResult> => {
+    const cleanCode = oobCode.trim();
+    if (!cleanCode) {
+      return { success: false, message: 'Email verification link is missing or invalid.' };
     }
-    if (!email) {
-      return { success: false, message: 'Please provide a valid email address.' };
-    }
-    if (!password || password.length < 6) {
-      return { success: false, message: 'Security passcode must be at least 6 characters long.' };
-    }
-
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      const uid = cred.user.uid;
-      const randomRegNum = Math.floor(2000 + Math.random() * 8000);
-
-      const newScholarUser: ScholarUser = {
-        id: uid,
-        name: cleanName.slice(0, 120),
-        email: email.slice(0, 160),
-        scholarId: `ASI-SC-${randomRegNum}`,
-        role: (cleanRole || 'Heritage Traveler & Citizen Scholar').slice(0, 100),
-        badge: 'ASI Certified Scholar',
-        registryNumber: `#IN-${randomRegNum}`,
-        department: (cleanInstitution
-          ? `${cleanInstitution} Research Cell`
-          : 'National Archival Registry'
-        ).slice(0, 120),
-        institution: (cleanInstitution || 'Archaeological Survey of India').slice(0, 140),
-        avatar: USER_AVATAR,
-        memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-        status: 'Verified',
-        savedMonumentsCount: 0,
-        contributionsCount: 0,
-        fellowshipLevel: 'Certified Research Fellow',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      await setDoc(doc(db, 'users', uid), newScholarUser);
-      setUser(newScholarUser);
-      return { success: true };
-    } catch (err: unknown) {
-      const fbErr = err as { code?: string; message?: string };
-      console.error('Firebase Auth Signup Error:', fbErr.code, fbErr.message);
-
-      if (fbErr.code === 'auth/email-already-in-use') {
-        return {
-          success: false,
-          message: 'An archival account with this email already exists. Please sign in instead.',
-        };
+      await applyActionCode(auth, cleanCode);
+      if (auth.currentUser) {
+        await auth.currentUser.reload();
+        const reloaded = auth.currentUser;
+        setFirebaseUser(reloaded);
+        if (reloaded.emailVerified) {
+          try {
+            await updateDoc(doc(db, 'users', reloaded.uid), {
+              emailVerified: true,
+              accountStatus: 'Verified',
+              status: 'Verified',
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // non-fatal sync
+          }
+          setUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  emailVerified: true,
+                  accountStatus: 'Verified',
+                  status: 'Verified',
+                  badge: prev.badge === 'Verification Pending' ? 'Verified Member' : prev.badge,
+                }
+              : prev
+          );
+        }
       }
-      if (fbErr.code === 'auth/weak-password') {
-        return {
-          success: false,
-          message: 'Security passcode is too weak. Please use at least 6 characters.',
-        };
-      }
-      if (fbErr.code === 'auth/invalid-email') {
-        return {
-          success: false,
-          message: 'Invalid email address format. Please enter a valid email.',
-        };
-      }
-      if (fbErr.code === 'auth/operation-not-allowed') {
-        return {
-          success: false,
-          message:
-            'Email/Password sign-up is disabled in Firebase Console. Enable it under Authentication > Sign-in method.',
-        };
-      }
-
       return {
-        success: false,
-        message: fbErr.message || 'Failed to create archival account in database.',
+        success: true,
+        message: 'Your email address has been verified.',
       };
+    } catch (err: unknown) {
+      return mapFirebaseAuthError(err, 'verify');
     }
   };
 
-  // Sign out from Firebase Auth
-  const logout = async () => {
+  const resendVerificationEmail = async (): Promise<AuthActionResult> => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { success: false, message: 'Please sign in first to resend a verification email.' };
+    }
+    if (current.emailVerified) {
+      return { success: true, verificationEmailSent: false, message: 'Your email address is already verified.' };
+    }
+    const sent = await sendVerificationWithFallback(current);
+    if (sent) {
+      return {
+        success: true,
+        verificationEmailSent: true,
+        message: `Verification email sent to ${current.email}. Please check your inbox and spam folder.`,
+      };
+    }
+    return {
+      success: false,
+      verificationEmailSent: false,
+      message: 'Could not send verification email right now. Please wait a minute before trying again.',
+    };
+  };
+
+  const refreshEmailVerification = async (): Promise<AuthActionResult & { verified?: boolean }> => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { success: false, verified: false, message: 'Please sign in first.' };
+    }
+    try {
+      await current.reload();
+      const reloaded = auth.currentUser;
+      if (!reloaded) {
+        return { success: false, verified: false, message: 'Session ended. Please sign in again.' };
+      }
+      setFirebaseUser(reloaded);
+      const isNowVerified = Boolean(reloaded.emailVerified);
+      if (isNowVerified) {
+        try {
+          await updateDoc(doc(db, 'users', reloaded.uid), {
+            emailVerified: true,
+            accountStatus: 'Verified',
+            status: 'Verified',
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // non-fatal sync
+        }
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                emailVerified: true,
+                accountStatus: 'Verified',
+                status: 'Verified',
+                badge: prev.badge === 'Verification Pending' ? 'Verified Member' : prev.badge,
+              }
+            : prev
+        );
+        return {
+          success: true,
+          verified: true,
+          message: 'Email address verified! Your HeritageX account is now marked as Verified.',
+        };
+      }
+      return {
+        success: true,
+        verified: false,
+        message: 'Email is not verified yet. Open the verification link in your inbox, then click Refresh Status.',
+      };
+    } catch (err: unknown) {
+      return { ...mapFirebaseAuthError(err, 'verify'), verified: false };
+    }
+  };
+
+  // Authoritative Firebase Sign Out — clears local state cleanly without deleting Firestore data
+  const logout = useCallback(async () => {
     try {
       await signOut(auth);
     } catch (err) {
@@ -668,19 +851,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFirebaseUser(null);
     setAuthError(null);
     try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
     } catch {
       // ignore
     }
+  }, []);
+
+  const uploadAvatarPhoto = async (
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<{ success: boolean; url?: string; message?: string }> => {
+    const currentFbUser = auth.currentUser;
+    if (!currentFbUser || !user) {
+      return { success: false, message: 'You must be signed in to upload a profile photo.' };
+    }
+
+    try {
+      const downloadUrl = await uploadProfileAvatar(currentFbUser.uid, file, onProgress);
+      return { success: true, url: downloadUrl };
+    } catch (err) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'Could not upload profile photo.',
+      };
+    }
   };
 
-  // Allow updating only non-privileged profile fields (matches firestore.rules allowlist)
+  // Update non-privileged profile fields (enforced by firestore.rules)
   const updateProfile = async (
     updatedFields: Partial<
-      Pick<ScholarUser, 'name' | 'institution' | 'department' | 'avatar' | 'savedMonumentsCount' | 'contributionsCount'>
+      Pick<
+        ScholarUser,
+        'name' | 'role' | 'institution' | 'department' | 'avatar' | 'savedMonumentsCount' | 'contributionsCount'
+      >
     >
   ): Promise<AuthActionResult> => {
-    if (!firebaseUser || !user) {
+    const currentFbUser = auth.currentUser;
+    if (!currentFbUser || !user) {
       return { success: false, message: 'You must be signed in to update your profile.' };
     }
 
@@ -688,6 +895,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updatedAt: serverTimestamp(),
     };
     const nextStatePatch: Partial<ScholarUser> = {};
+    const previousAvatar = user.avatar || user.photoURL || '';
 
     if (updatedFields.name !== undefined) {
       const cleanName = updatedFields.name.trim().slice(0, 120);
@@ -695,7 +903,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, message: 'Display name cannot be empty.' };
       }
       sanitized.name = cleanName;
+      sanitized.displayName = cleanName;
       nextStatePatch.name = cleanName;
+      nextStatePatch.displayName = cleanName;
+      try {
+        await updateFirebaseProfile(currentFbUser, { displayName: cleanName });
+      } catch {
+        // non-fatal Auth profile update
+      }
+    }
+
+    if (updatedFields.role !== undefined) {
+      const cleanRole = updatedFields.role.trim().slice(0, 100);
+      if (isPrivilegedRole(user.role) && cleanRole !== user.role) {
+        return {
+          success: false,
+          message: 'Privileged system roles cannot be altered from self-service profile settings.',
+        };
+      }
+      if (!isSelectableUserRole(cleanRole) || isPrivilegedRole(cleanRole)) {
+        return {
+          success: false,
+          message: 'Please choose one of the supported HeritageX profile roles.',
+        };
+      }
+      sanitized.role = cleanRole;
+      nextStatePatch.role = cleanRole;
     }
 
     if (updatedFields.institution !== undefined) {
@@ -715,12 +948,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (cleanAvatar && !/^https?:\/\//i.test(cleanAvatar) && !cleanAvatar.startsWith('/')) {
         return {
           success: false,
-          message: 'Avatar URL must start with https://, http://, or be left empty to keep your default.',
+          message: 'Invalid profile photo URL.',
         };
       }
-      const finalAvatar = cleanAvatar || USER_AVATAR;
-      sanitized.avatar = finalAvatar;
-      nextStatePatch.avatar = finalAvatar;
+      sanitized.avatar = cleanAvatar;
+      sanitized.photoURL = cleanAvatar;
+      nextStatePatch.avatar = cleanAvatar;
+      nextStatePatch.photoURL = cleanAvatar;
+      try {
+        await updateFirebaseProfile(currentFbUser, { photoURL: cleanAvatar });
+      } catch {
+        // non-fatal Auth profile photo update
+      }
     }
 
     if (updatedFields.savedMonumentsCount !== undefined) {
@@ -735,22 +974,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       nextStatePatch.contributionsCount = count;
     }
 
-    const userPath = `users/${firebaseUser.uid}`;
+    const userPath = `users/${currentFbUser.uid}`;
     try {
-      await updateDoc(doc(db, 'users', firebaseUser.uid), sanitized);
-      setUser((prev) => {
-        if (!prev) return prev;
-        const merged = { ...prev, ...nextStatePatch };
-        try {
-          localStorage.setItem(
-            AUTH_STORAGE_KEY,
-            JSON.stringify({ ...merged, createdAt: undefined, updatedAt: undefined })
-          );
-        } catch {
-          // ignore storage errors
-        }
-        return merged;
-      });
+      await updateDoc(doc(db, 'users', currentFbUser.uid), sanitized);
+      setUser((prev) => (prev ? { ...prev, ...nextStatePatch } : prev));
+      if (updatedFields.avatar !== undefined && previousAvatar && previousAvatar !== sanitized.avatar) {
+        void deleteOwnedStorageAvatar(currentFbUser.uid, previousAvatar);
+      }
       return { success: true, message: 'Profile changes saved to Cloud Firestore.' };
     } catch (err) {
       const msg = reportFirestoreError(
@@ -763,24 +993,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const authState: AuthState = !authReady ? 'loading' : firebaseUser ? 'authenticated' : 'unauthenticated';
+  const emailVerified = Boolean(firebaseUser?.emailVerified);
+  const isGoogleUser = Boolean(firebaseUser && resolveProviderId(firebaseUser) === 'google.com');
+
   return (
     <AuthContext.Provider
       value={{
         user,
         firebaseUser,
-        isAuthenticated: Boolean(firebaseUser && user),
+        authState,
+        isAuthenticated: Boolean(authReady && firebaseUser && user),
         authReady,
         isLoading,
+        emailVerified,
+        isGoogleUser,
         authError,
-        demoUsers: DEMO_USERS,
         login,
-        loginWithDemo,
+        loginWithGoogle,
         resetPassword,
         verifyResetCode,
         confirmNewPassword,
+        applyVerificationCode,
+        resendVerificationEmail,
+        refreshEmailVerification,
         signup,
         logout,
         updateProfile,
+        uploadAvatarPhoto,
       }}
     >
       {children}

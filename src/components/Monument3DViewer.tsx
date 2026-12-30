@@ -644,7 +644,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     <div
       ref={wrapperRef}
       className={`rounded-2xl overflow-hidden border border-[#dec0b7] dark:border-[#43352f] bg-[#1b1613] shadow-lg flex flex-col ${
-        isFullscreen ? 'fixed inset-0 z-50 rounded-none border-0' : 'relative'
+        isFullscreen ? 'fixed inset-0 z-[1200] rounded-none border-0' : 'relative'
       }`}
     >
       {/* Top Toolbar */}

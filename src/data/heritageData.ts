@@ -1,7 +1,6 @@
 import { StateDossier, GICraftItem, MonumentRecord, LivingCultureRecord, TourRoute, QuizQuestion } from '../types.ts';
 
 export const HERITAGE_LOGO = "/logo.svg";
-export const USER_AVATAR = "https://lh3.googleusercontent.com/aida-public/AB6AXuCmWmP2b3_BUfuy02Z48vlNB5hhdwi0keRRABaA3vWbVz8_WxNnllDW_FZU1wOO-5PVLjgCJmuFj0gjv4J7N4dwfl3pcv7bvCvC9avhDQ2iqesV72kxCBR67Hz2nDfU67ckMoESCNZuCWdyiSBjRiBQRvoY5Sel0DFmCvt1CwjXbF5wj_kgWcBr1kVyHGttSPfODDw8xImrgwdHm-aldAyrAC058qYjLCosPKZRavSRNOgbUhbQBZDVbA";
 export const HERO_BG = "https://lh3.googleusercontent.com/aida-public/AB6AXuA0ydwRZAhLRtIn_S03myt8PXz3KSYplAjM4PChvOVDf7SQcNQGGOpuPxh-uy4SB60hno3wehDsUzJiuFR82VTBRPYcR4zH2u6Lys4W5YbS4HBT7NdQsZM0axbXt3nlBQFvYx9pVgfIXJEVqfAqNATfzuEg6R01TDns_5sMMpl9MB8uq7odj_cRHE40w9HwjK7aXnmNhgvENnLCd1PaNlo9ludKJKjhpB8HIIttwTi0PtBrB5bsoRLKTQ";
 
 export const STATES_DATA: Record<string, StateDossier> = {

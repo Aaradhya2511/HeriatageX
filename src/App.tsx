@@ -35,8 +35,10 @@ export default function App() {
   const [explorerState, setExplorerState] = useState<string | null>(null);
   const [explorerMonumentId, setExplorerMonumentId] = useState<string | null>(null);
   const [resetOobCode, setResetOobCode] = useState<string | null>(null);
+  const [verifyOobCode, setVerifyOobCode] = useState<string | null>(null);
+  const [authEntryMode, setAuthEntryMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
 
-  // Detect Firebase Auth password reset redirect or deep-linked heritage explorer URLs
+  // Detect Firebase Auth password reset / email verification links or deep-linked URLs
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -51,9 +53,15 @@ export default function App() {
       setSelectedStateForView(null);
       setSelectedMonument(null);
       setCurrentTab('login');
-    } else if (tab === 'login') {
+    } else if (mode === 'verifyEmail' && oobCode) {
+      setVerifyOobCode(oobCode);
       setSelectedStateForView(null);
       setSelectedMonument(null);
+      setCurrentTab('login');
+    } else if (tab === 'login' || tab === 'register' || tab === 'signup') {
+      setSelectedStateForView(null);
+      setSelectedMonument(null);
+      setAuthEntryMode(tab === 'register' || tab === 'signup' ? 'signup' : 'signin');
       setCurrentTab('login');
       params.delete('tab');
       const cleaned = params.toString();
@@ -84,8 +92,7 @@ export default function App() {
     window.history.replaceState({}, '', nextUrl);
   };
 
-  const handleClearResetCode = () => {
-    setResetOobCode(null);
+  const clearOobParamsFromUrl = () => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       params.delete('mode');
@@ -97,6 +104,16 @@ export default function App() {
       const nextUrl = `${window.location.pathname}${cleaned ? `?${cleaned}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
     }
+  };
+
+  const handleClearResetCode = () => {
+    setResetOobCode(null);
+    clearOobParamsFromUrl();
+  };
+
+  const handleClearVerifyCode = () => {
+    setVerifyOobCode(null);
+    clearOobParamsFromUrl();
   };
 
   const {
@@ -176,7 +193,18 @@ export default function App() {
   const handleNavClick = (tabId: string) => {
     setSelectedStateForView(null);
     setSelectedMonument(null);
+    if (tabId === 'login') {
+      setAuthEntryMode('signin');
+    }
     setCurrentTab(tabId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateToAuth = (mode: 'signin' | 'signup' | 'forgot' = 'signin') => {
+    setSelectedStateForView(null);
+    setSelectedMonument(null);
+    setAuthEntryMode(mode);
+    setCurrentTab('login');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -192,6 +220,7 @@ export default function App() {
       <Header
         currentTab={selectedStateForView ? '' : currentTab}
         setCurrentTab={handleNavClick}
+        onNavigateToAuth={handleNavigateToAuth}
         openSearch={() => handleOpenSearch('')}
         openWishlist={() => setWishlistDrawerOpen(true)}
         openCart={() => setCartDrawerOpen(true)}
@@ -245,10 +274,22 @@ export default function App() {
       />
 
       {/* Global Top Scroll Progress Bar */}
-      <ScrollProgressBar topOffset={Boolean(selectedStateForView || (currentTab && currentTab !== 'explore-map')) ? 'top-[100px]' : 'top-16'} />
+      <ScrollProgressBar
+        topOffset={
+          Boolean(selectedStateForView || (currentTab && currentTab !== 'explore-map'))
+            ? 'top-[100px] lg:top-[132px] xl:top-[100px]'
+            : 'top-16 lg:top-24 xl:top-16'
+        }
+      />
 
-      {/* Main Content Area - padded to accommodate fixed 64px Header + optional 36px BreadcrumbNav */}
-      <main className={`w-full ${Boolean(selectedStateForView || (currentTab && currentTab !== 'explore-map')) ? 'pt-[100px]' : 'pt-16'} flex-1 bg-[#fff8f3] dark:bg-[#120f0d] transition-colors duration-200`}>
+      {/* Main Content Area - padded to accommodate fixed Header (64px / 96px on lg) + optional 36px BreadcrumbNav */}
+      <main
+        className={`w-full ${
+          Boolean(selectedStateForView || (currentTab && currentTab !== 'explore-map'))
+            ? 'pt-[100px] lg:pt-[132px] xl:pt-[100px]'
+            : 'pt-16 lg:pt-24 xl:pt-16'
+        } flex-1 bg-[#fff8f3] dark:bg-[#120f0d] transition-colors duration-200`}
+      >
         <motion.div
           key={selectedStateForView || currentTab}
           initial={{ opacity: 0, y: 12 }}
@@ -313,7 +354,7 @@ export default function App() {
               )}
 
               {currentTab === 'tourism' && (
-                <TourismScreen onOpenAIModal={handleOpenAIModal} />
+                <TourismScreen onOpenAIModal={handleOpenAIModal} onNavigateToAuth={handleNavigateToAuth} />
               )}
 
               {currentTab === 'shop-marketplace' && (
@@ -326,7 +367,7 @@ export default function App() {
               )}
 
               {currentTab === 'heritage-quiz' && (
-                <HeritageQuizScreen onOpenAIModal={handleOpenAIModal} />
+                <HeritageQuizScreen onOpenAIModal={handleOpenAIModal} onNavigateToAuth={handleNavigateToAuth} />
               )}
 
               {currentTab === 'ai-assistant' && (
@@ -355,8 +396,11 @@ export default function App() {
                 <LoginPage
                   onNavigateToTab={handleNavClick}
                   onLoginSuccess={() => handleNavClick('explore-map')}
+                  initialMode={authEntryMode}
                   resetOobCode={resetOobCode}
+                  verifyOobCode={verifyOobCode}
                   onClearResetCode={handleClearResetCode}
+                  onClearVerifyCode={handleClearVerifyCode}
                 />
               )}
             </>
@@ -368,7 +412,7 @@ export default function App() {
       <ScrollToTopButton />
 
       {/* Floating Bottom-Right Heritage AI Launcher Widget */}
-      <aside className="fixed bottom-6 right-6 z-40">
+      <aside className="fixed bottom-6 right-4 sm:right-6 z-[1040]">
         <button
           type="button"
           onClick={() => handleOpenAIModal()}
@@ -418,12 +462,14 @@ export default function App() {
         isOpen={cartDrawerOpen}
         onClose={() => setCartDrawerOpen(false)}
         onNavigateToTab={handleNavClick}
+        onNavigateToAuth={handleNavigateToAuth}
       />
 
       <WishlistDrawer
         isOpen={wishlistDrawerOpen}
         onClose={() => setWishlistDrawerOpen(false)}
         onNavigateToTab={handleNavClick}
+        onNavigateToAuth={handleNavigateToAuth}
       />
 
       {/* Complete Footer */}

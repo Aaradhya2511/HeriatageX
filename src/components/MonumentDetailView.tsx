@@ -565,7 +565,7 @@ export const MonumentDetailView: React.FC<MonumentDetailViewProps> = ({
       {/* Lightbox Modal for Photo Gallery */}
       {activePhoto && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[1200] bg-black/90 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label={activePhoto.caption}

@@ -15,6 +15,7 @@ import {
   Building2,
   ArrowLeft,
   KeyRound,
+  UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useUserData } from '../context/UserDataContext.tsx';
@@ -25,6 +26,7 @@ interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigateToTab?: (tabId: string) => void;
+  onNavigateToAuth?: (mode?: 'signin' | 'signup' | 'forgot') => void;
 }
 
 type DrawerTab = 'cart' | 'orders';
@@ -56,8 +58,13 @@ const PAYMENT_OPTIONS: Array<{
   },
 ];
 
-export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose, onNavigateToTab }) => {
-  const { user, isAuthenticated } = useAuth();
+export const CartDrawer: React.FC<CartDrawerProps> = ({
+  isOpen,
+  onClose,
+  onNavigateToTab,
+  onNavigateToAuth,
+}) => {
+  const { user, authReady, isAuthenticated } = useAuth();
   const {
     cartItems,
     cartCount,
@@ -85,17 +92,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose, onNavig
   const [postalCode, setPostalCode] = useState('411001');
   const [paymentMethod, setPaymentMethod] = useState<DemoPaymentMethod>('DEMO_UPI');
 
+  // Reset user-bound checkout state synchronously whenever account changes or signs out
   useEffect(() => {
-    if (user?.name && !fullName) {
-      setFullName(user.name);
-    }
-  }, [user, fullName]);
+    setLatestOrder(null);
+    setCheckoutError(null);
+    setStep('review');
+    setFullName(user?.displayName || user?.name || '');
+  }, [user?.id, user?.displayName, user?.name]);
 
   useEffect(() => {
-    if (isOpen && activeTab === 'orders' && isAuthenticated) {
+    if (isOpen && activeTab === 'orders' && authReady && isAuthenticated) {
       void refreshOrders();
     }
-  }, [isOpen, activeTab, isAuthenticated, refreshOrders]);
+  }, [isOpen, activeTab, authReady, isAuthenticated, refreshOrders]);
 
   if (!isOpen) return null;
 
@@ -150,7 +159,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose, onNavig
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 z-[1200] flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in"
       onClick={handleClose}
     >
       <div
@@ -387,20 +396,36 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose, onNavig
             ) : (
               <>
                 {!isAuthenticated && (
-                  <div className="mt-3 p-3 rounded-xl bg-[#f3ede7] dark:bg-[#221a16] border border-[#dec0b7]/60 dark:border-[#43352f] text-[11px] text-[#57423b] dark:text-[#d6c6be] flex items-center justify-between gap-2">
-                    <span>Guest cart saved locally. Sign in for cloud sync &amp; demo checkout.</span>
-                    {onNavigateToTab && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onNavigateToTab('login');
-                        }}
-                        className="px-2.5 py-1 rounded bg-[#9f3c16] text-white font-bold shrink-0 cursor-pointer flex items-center gap-1"
-                      >
-                        <KeyRound className="w-3 h-3" />
-                        <span>Sign In</span>
-                      </button>
+                  <div className="mt-3 p-3 rounded-xl bg-[#f3ede7] dark:bg-[#221a16] border border-[#dec0b7]/60 dark:border-[#43352f] text-[11px] text-[#57423b] dark:text-[#d6c6be] flex flex-col gap-2">
+                    <span>Guest cart saved locally. Sign in or create an account for cloud sync &amp; demo checkout.</span>
+                    {(onNavigateToAuth || onNavigateToTab) && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            if (onNavigateToAuth) onNavigateToAuth('signin');
+                            else onNavigateToTab?.('login');
+                          }}
+                          className="px-2.5 py-1 rounded bg-[#9f3c16] text-white font-bold shrink-0 cursor-pointer flex items-center gap-1"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>Sign In</span>
+                        </button>
+                        {onNavigateToAuth && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onNavigateToAuth('signup');
+                            }}
+                            className="px-2.5 py-1 rounded border border-[#dec0b7] dark:border-[#43352f] bg-white dark:bg-[#1a1412] text-[#1d1b18] dark:text-[#f6efe9] font-bold shrink-0 cursor-pointer flex items-center gap-1"
+                          >
+                            <UserPlus className="w-3 h-3" />
+                            <span>Create Account</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -534,17 +559,31 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose, onNavig
             {!isAuthenticated ? (
               <div className="text-center py-14 flex flex-col items-center gap-3 text-[#57423b] dark:text-[#d6c6be]">
                 <Package className="w-10 h-10 text-[#dec0b7]" />
-                <p className="text-[13px]">Sign in to view your saved demo orders from Cloud Firestore.</p>
-                {onNavigateToTab && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onNavigateToTab('login');
-                    }}
-                    className="px-4 py-2 rounded-lg bg-[#9f3c16] text-white text-[12px] font-bold cursor-pointer"
-                  >
-                    Go to Sign In
-                  </button>
+                <p className="text-[13px]">Sign in or create an account to view your saved demo orders from Cloud Firestore.</p>
+                {(onNavigateToAuth || onNavigateToTab) && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        onClose();
+                        if (onNavigateToAuth) onNavigateToAuth('signin');
+                        else onNavigateToTab?.('login');
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[#9f3c16] text-white text-[12px] font-bold cursor-pointer"
+                    >
+                      Sign In
+                    </button>
+                    {onNavigateToAuth && (
+                      <button
+                        onClick={() => {
+                          onClose();
+                          onNavigateToAuth('signup');
+                        }}
+                        className="px-4 py-2 rounded-lg border border-[#dec0b7] dark:border-[#43352f] text-[#1d1b18] dark:text-[#f6efe9] text-[12px] font-bold cursor-pointer"
+                      >
+                        Create Account
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             ) : ordersLoading ? (

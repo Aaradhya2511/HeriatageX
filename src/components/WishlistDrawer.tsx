@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Heart, Trash2, ArrowRight, Loader2, AlertCircle, KeyRound } from 'lucide-react';
+import { X, Heart, Trash2, ArrowRight, Loader2, AlertCircle, KeyRound, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useUserData } from '../context/UserDataContext.tsx';
 
@@ -7,12 +7,14 @@ interface WishlistDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigateToTab: (tabId: string) => void;
+  onNavigateToAuth?: (mode?: 'signin' | 'signup' | 'forgot') => void;
 }
 
 export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
   isOpen,
   onClose,
   onNavigateToTab,
+  onNavigateToAuth,
 }) => {
   const { isAuthenticated } = useAuth();
   const { wishlistItems, wishlistLoading, wishlistError, toggleWishlist } = useUserData();
@@ -21,7 +23,7 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 z-[1200] flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in"
       onClick={onClose}
     >
       <div
@@ -46,19 +48,34 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
         </div>
 
         {!isAuthenticated && (
-          <div className="mt-3 p-3 rounded-xl bg-[#f3ede7] dark:bg-[#221a16] border border-[#dec0b7]/60 dark:border-[#43352f] text-[11px] text-[#57423b] dark:text-[#d6c6be] flex items-center justify-between gap-2">
-            <span>Saved locally. Sign in to sync wishlist to Cloud Firestore.</span>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onNavigateToTab('login');
-              }}
-              className="px-2.5 py-1 rounded bg-[#9f3c16] text-white font-bold shrink-0 cursor-pointer flex items-center gap-1"
-            >
-              <KeyRound className="w-3 h-3" />
-              <span>Sign In</span>
-            </button>
+          <div className="mt-3 p-3 rounded-xl bg-[#f3ede7] dark:bg-[#221a16] border border-[#dec0b7]/60 dark:border-[#43352f] text-[11px] text-[#57423b] dark:text-[#d6c6be] flex flex-col gap-2">
+            <span>Saved locally. Sign in or create an account to sync your wishlist to Cloud Firestore.</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onNavigateToAuth) onNavigateToAuth('signin');
+                  else onNavigateToTab('login');
+                }}
+                className="px-2.5 py-1 rounded bg-[#9f3c16] text-white font-bold shrink-0 cursor-pointer flex items-center gap-1"
+              >
+                <KeyRound className="w-3 h-3" />
+                <span>Sign In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onNavigateToAuth) onNavigateToAuth('signup');
+                  else onNavigateToTab('login');
+                }}
+                className="px-2.5 py-1 rounded border border-[#dec0b7] dark:border-[#43352f] bg-white dark:bg-[#1a1412] text-[#1d1b18] dark:text-[#f6efe9] font-bold shrink-0 cursor-pointer flex items-center gap-1"
+              >
+                <UserPlus className="w-3 h-3" />
+                <span>Create Account</span>
+              </button>
+            </div>
           </div>
         )}
 

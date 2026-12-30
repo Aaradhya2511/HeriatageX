@@ -15,7 +15,7 @@ export const ScrollProgressBar: React.FC<{ topOffset?: string }> = ({ topOffset 
   });
 
   return (
-    <div className={`fixed ${topOffset} left-0 right-0 z-50 h-[2.5px] bg-transparent pointer-events-none`}>
+    <div className={`fixed ${topOffset} left-0 right-0 z-[1110] h-[2.5px] bg-transparent pointer-events-none`}>
       <motion.div
         className="h-full bg-gradient-to-r from-[#9f3c16] via-[#d46639] to-[#8b4c00] origin-left shadow-[0_1px_4px_rgba(159,60,22,0.4)]"
         style={{ scaleX }}
@@ -66,7 +66,7 @@ export const ScrollToTopButton: React.FC = () => {
       whileTap={{ scale: 0.95 }}
       aria-label="Scroll back to top"
       title={`Scroll to top (${progressPercent}% read)`}
-      className="fixed bottom-6 left-6 z-40 flex items-center justify-center w-11 h-11 rounded-full bg-[#fff8f3]/95 dark:bg-[#1a1412]/95 backdrop-blur-md shadow-[0_8px_20px_rgba(50,30,20,0.18)] hover:shadow-[0_12px_28px_rgba(50,30,20,0.25)] border border-[#dec0b7]/60 dark:border-[#43352f] text-[#9f3c16] dark:text-[#ff8b66] cursor-pointer group transition-colors"
+      className="fixed bottom-6 left-4 sm:left-6 z-[1040] flex items-center justify-center w-11 h-11 rounded-full bg-[#fff8f3]/95 dark:bg-[#1a1412]/95 backdrop-blur-md shadow-[0_8px_20px_rgba(50,30,20,0.18)] hover:shadow-[0_12px_28px_rgba(50,30,20,0.25)] border border-[#dec0b7]/60 dark:border-[#43352f] text-[#9f3c16] dark:text-[#ff8b66] cursor-pointer group transition-colors"
     >
       {/* Circular Progress Ring */}
       <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none p-0.5" viewBox="0 0 44 44">

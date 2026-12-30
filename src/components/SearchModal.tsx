@@ -342,7 +342,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 px-3 sm:px-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in transition-all duration-200"
+      className="fixed inset-0 z-[1200] flex items-start justify-center pt-14 sm:pt-20 px-3 sm:px-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-in fade-in transition-all duration-200"
       onClick={(e) => {
         // Clicking backdrop directly closes the search modal
         if (e.target === e.currentTarget) {

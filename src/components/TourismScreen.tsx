@@ -34,11 +34,13 @@ import { formatFirestoreDate } from '../services/firestoreService.ts';
 
 interface TourismScreenProps {
   onOpenAIModal: (query: string) => void;
+  onNavigateToAuth?: (mode?: 'signin' | 'signup' | 'forgot') => void;
   selectedState?: string | null;
 }
 
 export const TourismScreen: React.FC<TourismScreenProps> = ({
   onOpenAIModal,
+  onNavigateToAuth,
   selectedState,
 }) => {
   const { isAuthenticated } = useAuth();
@@ -881,6 +883,24 @@ export const TourismScreen: React.FC<TourismScreenProps> = ({
               <p className="text-[13px] text-[#57423b] dark:text-[#d6c6be] max-w-md">
                 Your custom itineraries and bookmarked circuits are stored privately in Cloud Firestore under your account.
               </p>
+              {onNavigateToAuth && (
+                <div className="flex items-center gap-2.5 mt-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToAuth('signin')}
+                    className="px-4 py-2 rounded-lg bg-[#9f3c16] hover:bg-[#bf542c] text-white text-[12px] font-bold cursor-pointer"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToAuth('signup')}
+                    className="px-4 py-2 rounded-lg border border-[#dec0b7] dark:border-[#43352f] text-[#1d1b18] dark:text-[#f6efe9] text-[12px] font-bold cursor-pointer"
+                  >
+                    Create Account
+                  </button>
+                </div>
+              )}
             </div>
           ) : tripsLoading ? (
             <div className="py-12 flex items-center justify-center gap-2 text-[#8a726a]">

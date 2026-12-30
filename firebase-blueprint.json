@@ -31,10 +31,20 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
         "name": { "type": "string", "maxLength": 120 },
         "email": { "type": "string", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "emailVerified": { "type": "boolean" },
+        "authProvider": { "type": "string", "enum": ["password", "google.com"] },
+        "accountStatus": { "type": "string", "enum": ["Verified", "Pending Verification", "Suspended"] },
         "scholarId": { "type": "string", "maxLength": 60 },
-        "role": { "type": "string", "maxLength": 100 },
+        "role": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "User-selectable community role (Heritage Traveler & Citizen Scholar, Archaeologist & Epigraphist, GI Artisan & Master Weaver, Museum Curator & Historian, University Research Fellow) or system-assigned role"
+        },
         "badge": { "type": "string", "maxLength": 80 },
         "registryNumber": { "type": "string", "maxLength": 60 },
         "department": { "type": "string", "maxLength": 120 },
@@ -48,7 +58,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "email", "name", "role"]
+      "required": ["id", "uid", "email", "displayName", "name", "role", "accountStatus"]
     },
     "CartItem": {
       "title": "CartItem",

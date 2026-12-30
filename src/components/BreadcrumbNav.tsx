@@ -88,11 +88,11 @@ export const BreadcrumbNav: React.FC<BreadcrumbNavProps> = ({
   return (
     <nav 
       aria-label="Breadcrumb Navigation"
-      className="fixed top-16 left-0 right-0 z-40 w-full h-9 bg-[#f9f2ed]/95 dark:bg-[#16110f]/95 backdrop-blur-md border-b border-[#dec0b7]/30 dark:border-[#382b24]/40 transition-colors duration-200"
+      className="fixed top-16 lg:top-24 xl:top-16 left-0 right-0 z-[1050] w-full h-9 bg-[#f9f2ed]/95 dark:bg-[#16110f]/95 backdrop-blur-md border-b border-[#dec0b7]/30 dark:border-[#382b24]/40 transition-colors duration-200"
     >
-      <div className="max-w-[1440px] h-full mx-auto px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-3 text-[12px]">
+      <div className="max-w-[1440px] h-full mx-auto px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-3 text-[12px]">
         {/* Left: Clean Editorial Breadcrumb Trail */}
-        <ol className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
+        <ol className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
           <li className="flex items-center">
             <button
               onClick={onNavigateHome}

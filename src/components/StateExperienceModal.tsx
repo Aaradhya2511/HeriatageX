@@ -21,7 +21,7 @@ export const StateExperienceModal: React.FC<StateExperienceModalProps> = ({
   if (!state) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md animate-in fade-in">
+    <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/65 backdrop-blur-md animate-in fade-in">
       <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl bg-[#fff8f3] dark:bg-[#1a1411] border border-[#dec0b7] dark:border-[#43352f] p-6 lg:p-10 shadow-2xl flex flex-col gap-8 relative">
         {/* Close Button */}
         <button

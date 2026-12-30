@@ -8,7 +8,8 @@ import { formatFirestoreDate } from '../services/firestoreService.ts';
 
 export const HeritageQuizScreen: React.FC<{
   onOpenAIModal: (query: string) => void;
-}> = ({ onOpenAIModal }) => {
+  onNavigateToAuth?: (mode?: 'signin' | 'signup' | 'forgot') => void;
+}> = ({ onOpenAIModal, onNavigateToAuth }) => {
   const { isAuthenticated } = useAuth();
   const { quizAttempts, quizLoading, quizError, saveQuizAttempt } = useUserData();
 
@@ -226,7 +227,27 @@ export const HeritageQuizScreen: React.FC<{
               <span>Saving progress to Cloud Firestore...</span>
             </div>
           ) : saveMessage ? (
-            <p className="text-[12px] text-[#57423b] dark:text-[#d6c6be]">{saveMessage}</p>
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-[12px] text-[#57423b] dark:text-[#d6c6be]">{saveMessage}</p>
+              {!isAuthenticated && onNavigateToAuth && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToAuth('signin')}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#9f3c16] text-white text-[12px] font-bold cursor-pointer"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToAuth('signup')}
+                    className="px-3.5 py-1.5 rounded-lg border border-[#dec0b7] dark:border-[#43352f] text-[#1d1b18] dark:text-[#f6efe9] text-[12px] font-bold cursor-pointer"
+                  >
+                    Create Account
+                  </button>
+                </div>
+              )}
+            </div>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">

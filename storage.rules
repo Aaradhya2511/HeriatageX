@@ -1,0 +1,22 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny across all bucket paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Profile photos scoped strictly to the authenticated user's UID
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && fileName.matches('^avatar-[0-9]+\\.(jpg|jpeg|png|webp)$')
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

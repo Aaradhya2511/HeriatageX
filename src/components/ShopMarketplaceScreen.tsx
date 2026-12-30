@@ -298,7 +298,7 @@ export const ShopMarketplaceScreen: React.FC<ShopMarketplaceScreenProps> = ({
 
       {/* "Meet the Artisan" Educational Modal */}
       {artisanStoryItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in" onClick={() => setArtisanStoryItem(null)}>
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in" onClick={() => setArtisanStoryItem(null)}>
           <div className="w-full max-w-lg rounded-xl bg-[#fff8f3] dark:bg-[#1a1412] p-6 lg:p-8 shadow-xl border border-[#dec0b7] dark:border-[#43352f] flex flex-col gap-4 relative" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <div>
@@ -347,7 +347,7 @@ export const ShopMarketplaceScreen: React.FC<ShopMarketplaceScreenProps> = ({
 
       {/* Provenance Info Modal */}
       {inspectItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in" onClick={() => setInspectItem(null)}>
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in" onClick={() => setInspectItem(null)}>
           <div className="w-full max-w-lg rounded-xl bg-[#fff8f3] dark:bg-[#1a1412] p-6 lg:p-8 shadow-xl border border-[#dec0b7] dark:border-[#43352f] flex flex-col gap-5 relative" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <div>

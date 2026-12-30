@@ -162,6 +162,14 @@ export const UserDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     if (!authReady) return;
 
+    // Immediately clear previous user's state on logout or account switch so zero stale PII flashes
+    setOrders([]);
+    setOrdersError(null);
+    setSavedTrips([]);
+    setTripsError(null);
+    setQuizAttempts([]);
+    setQuizError(null);
+
     if (!uid) {
       setCartItems(readGuestCart());
       setCartLoading(false);
@@ -169,12 +177,11 @@ export const UserDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setWishlistItems(readGuestWishlist());
       setWishlistLoading(false);
       setWishlistError(null);
-      setOrders([]);
-      setSavedTrips([]);
-      setQuizAttempts([]);
       return;
     }
 
+    setCartItems([]);
+    setWishlistItems([]);
     setCartLoading(true);
     setCartError(null);
     setWishlistLoading(true);

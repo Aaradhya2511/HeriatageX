@@ -15,6 +15,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isEmailTokenVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -39,33 +43,85 @@ service cloud.firestore {
       return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
     }
 
+    function isSelectableUserRole(role) {
+      return role in [
+        'Heritage Traveler & Citizen Scholar',
+        'Archaeologist & Epigraphist',
+        'GI Artisan & Master Weaver',
+        'Museum Curator & Historian',
+        'University Research Fellow'
+      ];
+    }
+
+    function isPrivilegedSystemRole(role) {
+      return role in [
+        'admin', 'Admin', 'ADMIN', 'administrator', 'Administrator',
+        'moderator', 'Moderator', 'MODERATOR', 'mod',
+        'superadmin', 'SuperAdmin', 'super_admin', 'super-admin',
+        'staff', 'Staff', 'system', 'System', 'owner', 'Owner', 'root'
+      ];
+    }
+
+    function isValidAvatarUrl(data, field) {
+      return !(field in data)
+        || (
+          data[field] is string
+          && data[field].size() <= 1000
+          && (
+            data[field] == ''
+            || data[field].matches('^https?://.+')
+            || data[field].matches('^/[^/].*')
+          )
+        );
+    }
+
     // ---- Entity Validation Blueprints ----
 
     function isValidUser(data, userId) {
       return data.keys().hasAll(['id', 'email', 'name', 'role'])
         && data.keys().hasOnly([
-          'id', 'name', 'email', 'scholarId', 'role', 'badge', 'registryNumber',
-          'department', 'institution', 'avatar', 'status', 'memberSince',
-          'savedMonumentsCount', 'contributionsCount', 'fellowshipLevel',
-          'createdAt', 'updatedAt'
+          'id', 'uid', 'displayName', 'name', 'email', 'photoURL', 'avatar',
+          'emailVerified', 'authProvider', 'accountStatus', 'scholarId', 'role',
+          'badge', 'registryNumber', 'department', 'institution', 'status',
+          'memberSince', 'savedMonumentsCount', 'contributionsCount',
+          'fellowshipLevel', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == userId && isValidId(data.id)
+        && (!('uid' in data) || (data.uid is string && data.uid == userId && isValidId(data.uid)))
         && isStr(data.name, 1, 120)
+        && (!('displayName' in data) || isStr(data.displayName, 1, 120))
         && isStr(data.email, 3, 160)
+        && isValidAvatarUrl(data, 'photoURL')
+        && isValidAvatarUrl(data, 'avatar')
+        && (!('emailVerified' in data) || data.emailVerified is bool)
+        && (!('authProvider' in data) || data.authProvider in ['password', 'google.com'])
+        && (!('accountStatus' in data) || data.accountStatus in ['Verified', 'Pending Verification', 'Suspended'])
         && isStr(data.role, 1, 100)
         && isOptStr(data, 'scholarId', 60)
         && isOptStr(data, 'badge', 80)
         && isOptStr(data, 'registryNumber', 60)
         && isOptStr(data, 'department', 120)
         && isOptStr(data, 'institution', 140)
-        && isOptStr(data, 'avatar', 1000)
-        && (!( 'status' in data ) || data.status in ['Verified', 'Pending Review', 'Guest'])
+        && (!('status' in data) || data.status in ['Verified', 'Pending Review', 'Guest'])
         && isOptStr(data, 'memberSince', 40)
         && isOptStr(data, 'fellowshipLevel', 100)
         && isOptNum(data, 'savedMonumentsCount', 0, 100000)
         && isOptNum(data, 'contributionsCount', 0, 100000)
-        && (!( 'createdAt' in data ) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 40))
-        && (!( 'updatedAt' in data ) || data.updatedAt is timestamp);
+        && (!('createdAt' in data) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 40))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidUserCreate(data, userId) {
+      return data.keys().hasAll(['id', 'uid', 'displayName', 'name', 'email', 'role', 'accountStatus'])
+        && data.uid == userId
+        && isSelectableUserRole(data.role)
+        && data.accountStatus != 'Suspended'
+        && (
+          (!('emailVerified' in data) || data.emailVerified == false)
+          && data.accountStatus == 'Pending Verification'
+          && (!('status' in data) || data.status == 'Pending Review')
+          || isEmailTokenVerified()
+        );
     }
 
     function isValidCartItem(data, userId, itemId) {
@@ -102,7 +158,7 @@ service cloud.firestore {
         && isStr(data.title, 1, 180)
         && data.itemType in ['craft', 'monument', 'state', 'heritage']
         && isOptStr(data, 'state', 80)
-        && (!( 'productId' in data ) || isValidId(data.productId))
+        && (!('productId' in data) || isValidId(data.productId))
         && isOptStr(data, 'image', 1000)
         && data.createdAt is timestamp;
     }
@@ -170,7 +226,7 @@ service cloud.firestore {
         && data.interests is list && data.interests.size() <= 15 && (data.interests.size() == 0 || data.interests[0] is string)
         && data.estimatedTotal is number && data.estimatedTotal >= 0 && data.estimatedTotal <= 100000000
         && data.perPersonEstimate is number && data.perPersonEstimate >= 0 && data.perPersonEstimate <= 100000000
-        && (!( 'routeId' in data ) || isValidId(data.routeId))
+        && (!('routeId' in data) || isValidId(data.routeId))
         && isOptStr(data, 'notes', 500)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -202,28 +258,53 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // ---- 2. Private User Profiles (PII Isolated; No Enumeration) ----
-    // NOTE: Email/password accounts start unverified until email verification UX is added,
-    // so ownership is enforced via strict request.auth.uid == userId matching.
+    // ---- 2. Private User Profiles (UID-Isolated; Zero Plaintext Credentials; No Enumeration) ----
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidUser(incoming(), userId)
+        && isValidUserCreate(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isOwner(userId)
         && isValidId(userId)
         && isValidUser(incoming(), userId)
         && incoming().id == existing().id
+        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && (!('authProvider' in existing()) || incoming().authProvider == existing().authProvider)
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
         && incoming().email == existing().email
-        && incoming().role == existing().role
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'institution', 'department', 'avatar',
-          'savedMonumentsCount', 'contributionsCount', 'updatedAt'
-        ])
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          // Action A: Self-service non-privileged profile update (including user-selectable role)
+          (
+            (
+              incoming().role == existing().role
+              || (
+                !isPrivilegedSystemRole(existing().role)
+                && isSelectableUserRole(incoming().role)
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'displayName', 'role', 'institution', 'department', 'avatar',
+              'photoURL', 'savedMonumentsCount', 'contributionsCount', 'updatedAt'
+            ])
+          )
+          ||
+          // Action B: Verified email sync (only allowed once Firebase Auth token confirms email_verified)
+          (
+            isEmailTokenVerified()
+            && incoming().role == existing().role
+            && incoming().emailVerified == true
+            && incoming().accountStatus == 'Verified'
+            && incoming().status == 'Verified'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'emailVerified', 'accountStatus', 'status', 'badge', 'updatedAt'
+            ])
+          )
+        );
       allow delete: if false;
 
       // ---- 3. Owner-Only Shopping Cart ----

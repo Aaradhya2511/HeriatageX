@@ -2,6 +2,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -75,8 +76,17 @@ html {
     font-family: var(--font-sans);
     color: var(--color-on-surface);
     background-color: var(--color-background);
+    overflow-x: clip;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 /* =========================================================
