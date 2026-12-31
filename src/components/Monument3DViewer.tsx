@@ -82,6 +82,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
 
   // Refs holding dynamically loaded monument camera presets & interior lighting helpers
   const presetsGetterRef = useRef<((shift: THREE.Vector3) => Record<string, CameraPresetPoint>) | undefined>(undefined);
+  const requestRenderRef = useRef<(() => void) | null>(null);
 
   // Refs holding active Three.js objects so mode changes never reset camera or recreate renderer
   const sceneObjRef = useRef<{
@@ -164,6 +165,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     renderModeRef.current = renderMode;
     if (sceneObjRef.current?.modelGroup) {
       applyRenderMode(sceneObjRef.current.modelGroup, renderMode);
+      requestRenderRef.current?.();
     }
   }, [renderMode]);
 
@@ -172,6 +174,9 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     autoRotateRef.current = autoRotate;
     if (sceneObjRef.current) {
       sceneObjRef.current.controls.autoRotate = autoRotate;
+      if (autoRotate) {
+        requestRenderRef.current?.();
+      }
     }
   }, [autoRotate]);
 
@@ -192,6 +197,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
 
     let disposed = false;
     let rafId = 0;
+    let afterDrawTimer = 0;
     let renderer: THREE.WebGLRenderer | null = null;
     let controls: OrbitControls | null = null;
     let envRT: THREE.WebGLRenderTarget | null = null;
@@ -238,8 +244,10 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       }
       applyTextureAnisotropy(renderer.capabilities.getMaxAnisotropy());
       renderer.setSize(container.clientWidth || 640, container.clientHeight || 420);
-      container.innerHTML = '';
-      container.appendChild(renderer.domElement);
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.touchAction = 'none';
+      renderer.domElement.style.userSelect = 'none';
+      container.replaceChildren(renderer.domElement);
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x1f1916);
@@ -260,16 +268,39 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       );
 
       controls = new OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.06;
+      controls.enableRotate = true;
+      controls.enableZoom = true;
       controls.enablePan = true;
-      controls.maxPolarAngle = Math.PI * 0.49;
-      controls.minDistance = 4.0;
-      controls.maxDistance = 50;
+      controls.screenSpacePanning = true;
+      controls.enableDamping = true;
+      controls.dampingFactor = isSw ? 0.75 : 0.06;
+      controls.rotateSpeed = 0.85;
+      controls.zoomSpeed = 1.0;
+      controls.panSpeed = 0.9;
+      controls.minPolarAngle = 0.05;
+      controls.maxPolarAngle = Math.PI * 0.85;
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+      controls.minDistance = 2.0;
+      controls.maxDistance = 80;
+      controls.mouseButtons = {
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.DOLLY,
+        RIGHT: THREE.MOUSE.PAN,
+      };
+      controls.touches = {
+        ONE: THREE.TOUCH.ROTATE,
+        TWO: THREE.TOUCH.DOLLY_PAN,
+      };
       controls.autoRotate = autoRotateRef.current;
       controls.autoRotateSpeed = 0.65;
       controls.addEventListener('start', () => {
         camTransitionRef.current.active = false;
+        if (autoRotateRef.current && controls) {
+          controls.autoRotate = false;
+          setAutoRotate(false);
+        }
+        requestRenderRef.current?.();
       });
 
       // Golden-hour archival museum studio lighting
@@ -336,6 +367,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        requestRenderRef.current?.();
       });
       resizeObserver.observe(container);
 
@@ -420,9 +452,15 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
 
         camera.position.copy(defaultCamPos);
         controls.target.copy(defaultTarget);
-        controls.minDistance = isAjanta || isElephanta ? 1.4 : Math.max(2.5, maxDim * (isCSMT ? 0.25 : 0.42));
-        controls.maxDistance = Math.max(26, maxDim * 3.2);
+        controls.minDistance =
+          isAjanta || isElephanta
+            ? 0.85
+            : isCSMT
+              ? Math.max(2.5, maxDim * 0.08)
+              : Math.max(1.5, maxDim * 0.16);
+        controls.maxDistance = Math.max(36, maxDim * 3.8);
         controls.update();
+        controls.saveState();
 
         sceneObjRef.current = {
           scene,
@@ -442,15 +480,47 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         if (disposed || !renderer || !controls) return;
         const activeRenderer = renderer;
         const activeControls = controls;
-        activeControls.update();
-        activeRenderer.render(scene, camera);
 
+        let loopActive = false;
+        let renderDirty = false;
         let lastTime = performance.now();
-        const animate = (now: number) => {
+
+        const scheduleNext = (cb: () => void) => {
           if (disposed) return;
-          rafId = requestAnimationFrame(animate);
+          if (isSw) {
+            const gl = activeRenderer.getContext() as WebGL2RenderingContext;
+            const sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+            gl.flush();
+            if (!sync) {
+              afterDrawTimer = window.setTimeout(cb, 65);
+              return;
+            }
+            const poll = () => {
+              if (disposed) {
+                gl.deleteSync(sync);
+                return;
+              }
+              const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+              if (status === gl.UNSIGNALED) {
+                afterDrawTimer = window.setTimeout(poll, 5);
+              } else {
+                gl.deleteSync(sync);
+                afterDrawTimer = window.setTimeout(cb, 50);
+              }
+            };
+            afterDrawTimer = window.setTimeout(poll, 5);
+          } else {
+            rafId = requestAnimationFrame(cb);
+          }
+        };
+
+        const tick = () => {
+          if (disposed) return;
+          renderDirty = false;
+          const now = performance.now();
           const dt = Math.min((now - lastTime) * 0.001, 0.08);
           lastTime = now;
+
           const tr = camTransitionRef.current;
           if (tr.active) {
             camera.position.x = THREE.MathUtils.damp(camera.position.x, tr.camPos.x, 7, dt);
@@ -468,10 +538,43 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
               tr.active = false;
             }
           }
-          activeControls.update();
+
+          const controlsMoved = activeControls.update(dt);
           activeRenderer.render(scene, camera);
+
+          const needsMoreFrames =
+            renderDirty ||
+            camTransitionRef.current.active ||
+            activeControls.autoRotate ||
+            controlsMoved;
+
+          if (needsMoreFrames) {
+            scheduleNext(tick);
+          } else {
+            loopActive = false;
+          }
         };
-        rafId = requestAnimationFrame(animate);
+
+        const requestRender = () => {
+          if (disposed) return;
+          renderDirty = true;
+          if (!loopActive) {
+            loopActive = true;
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(tick);
+          }
+        };
+
+        requestRenderRef.current = requestRender;
+        activeControls.addEventListener('change', requestRender);
+
+        // Initial synchronized frame
+        activeControls.update(0);
+        activeRenderer.render(scene, camera);
+        if (activeControls.autoRotate) {
+          loopActive = true;
+          scheduleNext(tick);
+        }
       };
 
       if (asset.modelUrl && asset.modelType === 'gltf') {
@@ -569,6 +672,8 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      clearTimeout(afterDrawTimer);
+      requestRenderRef.current = null;
       resizeObserver?.disconnect();
       if (renderer && handleContextLost) {
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
@@ -604,6 +709,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     camTransitionRef.current.camPos.copy(ctx.defaultCamPos);
     camTransitionRef.current.target.copy(ctx.defaultTarget);
     camTransitionRef.current.active = true;
+    requestRenderRef.current?.();
   };
 
   const handlePresetView = (
@@ -629,6 +735,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
   ) => {
     const ctx = sceneObjRef.current;
     if (!ctx) return;
+    ctx.controls.autoRotate = false;
     setAutoRotate(false);
     const t = ctx.defaultTarget;
     const d = ctx.frameDist;
@@ -686,11 +793,13 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     camTransitionRef.current.camPos.copy(nextPos);
     camTransitionRef.current.target.copy(nextTarget);
     camTransitionRef.current.active = true;
+    requestRenderRef.current?.();
   };
 
   const handleZoom = (factor: number) => {
     const ctx = sceneObjRef.current;
     if (!ctx) return;
+    camTransitionRef.current.active = false;
     const offset = ctx.camera.position.clone().sub(ctx.controls.target);
     const nextLen = THREE.MathUtils.clamp(
       offset.length() * factor,
@@ -700,6 +809,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
     offset.setLength(nextLen);
     ctx.camera.position.copy(ctx.controls.target).add(offset);
     ctx.controls.update();
+    requestRenderRef.current?.();
   };
 
   const handleToggleFullscreen = async () => {
