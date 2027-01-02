@@ -30,7 +30,6 @@ export interface LoadedProceduralAsset {
 
 const CORE_11_IDS: ReadonlySet<ProceduralModelId> = new Set([
   'taj-mahal',
-  'ellora-caves-kailasa',
   'raigad-fort',
   'amber-fort',
   'hampi-group-of-monuments',
@@ -112,6 +111,7 @@ const EXPANDED_34_IDS: ReadonlySet<ProceduralModelId> = new Set([
 export const PROCEDURAL_MODEL_IDS: ProceduralModelId[] = [
   'ajanta-caves',
   'elephanta-caves',
+  'ellora-caves-kailasa',
   'csmt-mumbai',
   ...CORE_11_IDS,
   ...SEED_27_IDS,
@@ -154,7 +154,7 @@ const PROCEDURAL_TEXTURE_HINTS: Partial<Record<ProceduralModelId, TextureKey[]>>
     'stainedGlass',
   ],
   'taj-mahal': ['marble', 'redSandstone', 'goldLeaf', 'water', 'grass', 'buffSandstone'],
-  'ellora-caves-kailasa': ['basalt', 'carvedStone', 'goldLeaf'],
+  'ellora-caves-kailasa': ['elloraBasalt', 'elloraCarved', 'elloraSculpt'],
   'raigad-fort': ['basalt', 'grass', 'granite', 'redSandstone', 'water'],
   'amber-fort': ['buffSandstone', 'pinkSandstone', 'marble', 'basalt', 'grass', 'water', 'goldLeaf', 'jaliScreen'],
   'hampi-group-of-monuments': ['granite', 'carvedStone', 'sand'],
@@ -296,6 +296,16 @@ export async function loadProceduralMonumentAsync(
     getInteriorLights = mod.getElephantaInteriorLights;
     onProgress?.({ stage: 'geometry', detail: 'Excavating Elephanta Great Cave...' });
     builtGroup = await mod.buildElephantaMonumentAsync(
+      (detail) => onProgress?.({ stage: 'geometry', detail }),
+      isCancelled
+    );
+  } else if (modelId === 'ellora-caves-kailasa') {
+    const mod = await import('./elloraModel.ts');
+    if (isCancelled?.()) return null;
+    getPresets = mod.getElloraPresets;
+    getInteriorLights = mod.getElloraInteriorLights;
+    onProgress?.({ stage: 'geometry', detail: 'Excavating Kailasa Temple monolith...' });
+    builtGroup = await mod.buildElloraMonumentAsync(
       (detail) => onProgress?.({ stage: 'geometry', detail }),
       isCancelled
     );

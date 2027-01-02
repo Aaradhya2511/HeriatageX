@@ -237,7 +237,6 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       renderer.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
       renderer.shadowMap.enabled = !isSw;
       if (!isSw) {
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -250,21 +249,24 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       container.replaceChildren(renderer.domElement);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x1f1916);
       const isCSMT = asset.proceduralModelId === 'csmt-mumbai';
       const isAjanta = asset.proceduralModelId === 'ajanta-caves';
       const isElephanta = asset.proceduralModelId === 'elephanta-caves';
+      const isEllora = asset.proceduralModelId === 'ellora-caves-kailasa';
+      renderer.toneMappingExposure = isEllora ? 1.18 : 1.12;
+      const sceneBgHex = isEllora ? 0x6f7c88 : 0x1f1916;
+      scene.background = new THREE.Color(sceneBgHex);
       scene.fog = new THREE.Fog(
-        0x1f1916,
-        isCSMT ? 82 : isAjanta ? 95 : isElephanta ? 85 : 34,
-        isCSMT ? 175 : isAjanta ? 220 : isElephanta ? 195 : 78
+        sceneBgHex,
+        isCSMT ? 82 : isEllora ? 120 : isAjanta ? 95 : isElephanta ? 85 : 34,
+        isCSMT ? 175 : isEllora ? 275 : isAjanta ? 225 : isElephanta ? 195 : 78
       );
 
       const camera = new THREE.PerspectiveCamera(
         36,
         (container.clientWidth || 640) / (container.clientHeight || 420),
         0.1,
-        isAjanta ? 280 : isElephanta ? 240 : isCSMT ? 220 : 160
+        isAjanta || isEllora ? 280 : isElephanta ? 240 : isCSMT ? 220 : 160
       );
 
       controls = new OrbitControls(camera, renderer.domElement);
@@ -303,19 +305,23 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         requestRenderRef.current?.();
       });
 
-      // Golden-hour archival museum studio lighting
-      const hemi = new THREE.HemisphereLight(0xfff5e6, 0x3f332c, 0.9);
+      // Golden-hour archival museum studio lighting (bright Sahyadri canyon daylight strictly for Ellora)
+      const hemi = new THREE.HemisphereLight(
+        isEllora ? 0xd9e8f6 : 0xfff5e6,
+        isEllora ? 0x6b5d4f : 0x3f332c,
+        isEllora ? 1.18 : 0.9
+      );
       scene.add(hemi);
 
-      const sun = new THREE.DirectionalLight(0xffe6bf, 2.25);
-      sun.position.set(16, 22, 15);
+      const sun = new THREE.DirectionalLight(isEllora ? 0xfff1da : 0xffe6bf, isEllora ? 2.65 : 2.25);
+      sun.position.set(isEllora ? 22 : 16, isEllora ? 30 : 22, isEllora ? 24 : 15);
       if (!isSw) {
         sun.castShadow = true;
         sun.shadow.mapSize.width = 2048;
         sun.shadow.mapSize.height = 2048;
         sun.shadow.camera.near = 4;
-        sun.shadow.camera.far = 60;
-        const d = 14;
+        sun.shadow.camera.far = isEllora ? 95 : 60;
+        const d = isEllora ? 28 : 14;
         sun.shadow.camera.left = -d;
         sun.shadow.camera.right = d;
         sun.shadow.camera.top = d;
@@ -325,18 +331,20 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       }
       scene.add(sun);
 
-      const rimLight = new THREE.DirectionalLight(0x94b6dc, 0.78);
-      rimLight.position.set(-15, 11, -13);
+      const rimLight = new THREE.DirectionalLight(isEllora ? 0xcce0f5 : 0x94b6dc, isEllora ? 0.95 : 0.78);
+      rimLight.position.set(-18, isEllora ? 18 : 11, -16);
       scene.add(rimLight);
 
-      const bounceFill = new THREE.DirectionalLight(0xffcf99, 0.35);
-      bounceFill.position.set(-12, 4, 14);
+      const bounceFill = new THREE.DirectionalLight(isEllora ? 0xffe5c2 : 0xffcf99, isEllora ? 0.65 : 0.35);
+      bounceFill.position.set(-16, isEllora ? 8 : 4, 18);
       scene.add(bounceFill);
 
-      // Subtle studio floor grid & soft radial contact shadow grounding plane
-      grid = new THREE.GridHelper(48, 48, 0x624b3e, 0x302620);
-      grid.position.y = -0.015;
-      scene.add(grid);
+      // Subtle studio floor grid & soft radial contact shadow grounding plane (hidden for Ellora natural canyon terrain)
+      if (!isEllora) {
+        grid = new THREE.GridHelper(48, 48, 0x624b3e, 0x302620);
+        grid.position.y = -0.015;
+        scene.add(grid);
+      }
 
       const shadowTex = getContactShadowTexture();
       contactMat = new THREE.MeshBasicMaterial({
@@ -453,7 +461,7 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         camera.position.copy(defaultCamPos);
         controls.target.copy(defaultTarget);
         controls.minDistance =
-          isAjanta || isElephanta
+          isAjanta || isElephanta || isEllora
             ? 0.85
             : isCSMT
               ? Math.max(2.5, maxDim * 0.08)
@@ -518,24 +526,30 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
           if (disposed) return;
           renderDirty = false;
           const now = performance.now();
-          const dt = Math.min((now - lastTime) * 0.001, 0.08);
+          const dt = Math.min((now - lastTime) * 0.001, isSw ? 0.36 : 0.08);
           lastTime = now;
 
           const tr = camTransitionRef.current;
           if (tr.active) {
-            camera.position.x = THREE.MathUtils.damp(camera.position.x, tr.camPos.x, 7, dt);
-            camera.position.y = THREE.MathUtils.damp(camera.position.y, tr.camPos.y, 7, dt);
-            camera.position.z = THREE.MathUtils.damp(camera.position.z, tr.camPos.z, 7, dt);
-            activeControls.target.x = THREE.MathUtils.damp(activeControls.target.x, tr.target.x, 7, dt);
-            activeControls.target.y = THREE.MathUtils.damp(activeControls.target.y, tr.target.y, 7, dt);
-            activeControls.target.z = THREE.MathUtils.damp(activeControls.target.z, tr.target.z, 7, dt);
-            if (
-              camera.position.distanceToSquared(tr.camPos) < 0.0025 &&
-              activeControls.target.distanceToSquared(tr.target) < 0.0025
-            ) {
+            if (isSw) {
               camera.position.copy(tr.camPos);
               activeControls.target.copy(tr.target);
               tr.active = false;
+            } else {
+              camera.position.x = THREE.MathUtils.damp(camera.position.x, tr.camPos.x, 7, dt);
+              camera.position.y = THREE.MathUtils.damp(camera.position.y, tr.camPos.y, 7, dt);
+              camera.position.z = THREE.MathUtils.damp(camera.position.z, tr.camPos.z, 7, dt);
+              activeControls.target.x = THREE.MathUtils.damp(activeControls.target.x, tr.target.x, 7, dt);
+              activeControls.target.y = THREE.MathUtils.damp(activeControls.target.y, tr.target.y, 7, dt);
+              activeControls.target.z = THREE.MathUtils.damp(activeControls.target.z, tr.target.z, 7, dt);
+              if (
+                camera.position.distanceToSquared(tr.camPos) < 0.0025 &&
+                activeControls.target.distanceToSquared(tr.target) < 0.0025
+              ) {
+                camera.position.copy(tr.camPos);
+                activeControls.target.copy(tr.target);
+                tr.active = false;
+              }
             }
           }
 
@@ -732,6 +746,10 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
       | 'lingam'
       | 'umamaheshvara'
       | 'sculptures'
+      | 'nandi'
+      | 'temple'
+      | 'elephants'
+      | 'interior'
   ) => {
     const ctx = sceneObjRef.current;
     if (!ctx) return;
@@ -768,7 +786,12 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
         nextTarget.set(0, 5.2, 0.2);
         nextPos.set(-29.5, 16.5, 37.5);
       }
-    } else if (presetsGetterRef.current && (asset.proceduralModelId === 'ajanta-caves' || asset.proceduralModelId === 'elephanta-caves')) {
+    } else if (
+      presetsGetterRef.current &&
+      (asset.proceduralModelId === 'ajanta-caves' ||
+        asset.proceduralModelId === 'elephanta-caves' ||
+        asset.proceduralModelId === 'ellora-caves-kailasa')
+    ) {
       const shift = ctx.modelGroup ? ctx.modelGroup.position.clone() : new THREE.Vector3();
       const presets = presetsGetterRef.current(shift);
       const picked = presets[view] ?? presets.iso;
@@ -946,11 +969,24 @@ export const Monument3DViewer: React.FC<Monument3DViewerProps> = ({
                       ['umamaheshvara', 'Kailasa'],
                       ['sculptures', 'Sculptures'],
                     ] as const)
-                  : ([
-                      ['front', 'Front'],
-                      ['side', 'Side'],
-                      ['iso', 'Iso'],
-                    ] as const)
+                  : asset.proceduralModelId === 'ellora-caves-kailasa'
+                    ? ([
+                        ['iso', 'Overview'],
+                        ['front', 'Front'],
+                        ['left', 'Left'],
+                        ['side', 'Right'],
+                        ['rear', 'Rear'],
+                        ['temple', 'Temple'],
+                        ['nandi', 'Nandi'],
+                        ['elephants', 'Elephants'],
+                        ['interior', 'Interior'],
+                        ['sculptures', 'Sculptures'],
+                      ] as const)
+                    : ([
+                        ['front', 'Front'],
+                        ['side', 'Side'],
+                        ['iso', 'Iso'],
+                      ] as const)
             ).map(([key, label]) => (
               <button
                 key={key}

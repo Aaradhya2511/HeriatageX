@@ -46,7 +46,10 @@ export type TextureKey =
   | 'ajantaCeilingCoffer'
   | 'elephantaBasalt'
   | 'elephantaCarved'
-  | 'elephantaSculpt';
+  | 'elephantaSculpt'
+  | 'elloraBasalt'
+  | 'elloraCarved'
+  | 'elloraSculpt';
 
 export interface TexturePair {
   map: THREE.CanvasTexture;
@@ -1743,6 +1746,170 @@ function buildTexturePair(key: TextureKey): TexturePair {
         ctxC.stroke(); ctxB.stroke();
       }
       normalStrength = 0.95;
+      break;
+    }
+
+    case 'elloraBasalt': {
+      // Natural stratified Deccan trap volcanic basalt for Ellora's quarry cliffs:
+      // Broken geological strata blocks, subtle charcoal-taupe weathering & linear chisel fractures — ZERO circles!
+      ctxC.fillStyle = '#605850';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Broken multi-segment volcanic trap rock layers (irregular stepped blocks, not ruler-straight stripes)
+      let y = 0;
+      while (y < size) {
+        const bandH = 14 + Math.floor(rng() * 34);
+        const shade = Math.round((rng() - 0.5) * 18);
+        const warmShift = Math.round((rng() - 0.5) * 10);
+        const r = Math.max(52, Math.min(138, 96 + shade + warmShift));
+        const g = Math.max(48, Math.min(128, 88 + shade + Math.round(warmShift * 0.4)));
+        const b = Math.max(44, Math.min(120, 80 + shade - Math.round(warmShift * 0.3)));
+        ctxC.fillStyle = `rgb(${r},${g},${b})`;
+        ctxC.fillRect(0, y, size, bandH);
+
+        const bv = Math.max(74, Math.min(176, Math.round(128 + shade * 1.4)));
+        ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+        ctxB.fillRect(0, y, size, bandH);
+
+        // Broken horizontal geological bedding seam
+        if (rng() > 0.42) {
+          let sx = rng() * size * 0.25;
+          let sy = y + (rng() - 0.5) * 4;
+          const span = size * (0.45 + rng() * 0.55);
+          ctxC.strokeStyle = `rgba(30,26,23,${0.12 + rng() * 0.14})`;
+          ctxC.lineWidth = 1.2 + rng() * 1.6;
+          ctxB.strokeStyle = 'rgba(54,54,54,0.44)';
+          ctxB.lineWidth = 2.2;
+          ctxC.beginPath();
+          ctxB.beginPath();
+          ctxC.moveTo(sx, sy);
+          ctxB.moveTo(sx, sy);
+          for (let seg = 1; seg <= 10; seg++) {
+            sx += span / 10;
+            sy += (rng() - 0.5) * 6;
+            ctxC.lineTo(sx, sy);
+            ctxB.lineTo(sx, sy);
+          }
+          ctxC.stroke();
+          ctxB.stroke();
+        }
+        y += bandH;
+      }
+
+      // Vertical hand-chiseled quarry fractures & cooling joints
+      for (let i = 0; i < 72; i++) {
+        let fx = rng() * size;
+        const fy = rng() * size * 0.72;
+        const fh = 32 + rng() * 130;
+        const isDark = rng() > 0.35;
+        ctxC.strokeStyle = isDark ? `rgba(34,30,27,${0.14 + rng() * 0.12})` : 'rgba(132,122,110,0.10)';
+        ctxC.lineWidth = 1.1 + rng() * 1.8;
+        ctxB.strokeStyle = isDark ? 'rgba(66,66,66,0.34)' : 'rgba(162,162,162,0.22)';
+        ctxB.lineWidth = 1.8;
+        ctxC.beginPath();
+        ctxB.beginPath();
+        ctxC.moveTo(fx, fy);
+        ctxB.moveTo(fx, fy);
+        for (let s = 1; s <= 5; s++) {
+          fx += (rng() - 0.5) * 9;
+          const ny = fy + (fh * s) / 5;
+          ctxC.lineTo(fx, ny);
+          ctxB.lineTo(fx, ny);
+        }
+        ctxC.stroke();
+        ctxB.stroke();
+      }
+
+      // Fine crystalline basalt speckle
+      for (let i = 0; i < 2800; i++) {
+        const l = rng() > 0.48 ? 124 + rng() * 28 : 54 + rng() * 24;
+        ctxC.fillStyle = `rgba(${l | 0},${(l - 4) | 0},${(l - 7) | 0},0.16)`;
+        ctxC.fillRect(rng() * size, rng() * size, 1.5, 1.5);
+        ctxB.fillStyle = rng() > 0.5 ? 'rgba(154,154,154,0.14)' : 'rgba(98,98,98,0.14)';
+        ctxB.fillRect(rng() * size, rng() * size, 1.5, 1.5);
+      }
+      normalStrength = 1.45;
+      break;
+    }
+
+    case 'elloraCarved': {
+      // Isotropic hand-dressed grey-brown Deccan basalt stone — ZERO horizontal stripes and ZERO circles!
+      ctxC.fillStyle = '#847a70';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      // Subtle blotched rectangular mineral tone variation (broken patches, never full-width lines)
+      for (let i = 0; i < 160; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 18 + rng() * 54;
+        const rh = 16 + rng() * 44;
+        ctxC.fillStyle = rng() > 0.5 ? 'rgba(154,143,130,0.08)' : 'rgba(66,59,52,0.08)';
+        ctxC.fillRect(rx, ry, rw, rh);
+        const bv = rng() > 0.5 ? 138 : 118;
+        ctxB.fillStyle = `rgba(${bv},${bv},${bv},0.08)`;
+        ctxB.fillRect(rx, ry, rw, rh);
+      }
+
+      // Fine diagonal & cross-hatched mason chisel dressing marks
+      for (let i = 0; i < 820; i++) {
+        const cx = rng() * size;
+        const cy = rng() * size;
+        const ang = 0.25 + (rng() - 0.5) * 0.4;
+        const len = 4 + rng() * 8;
+        ctxC.strokeStyle = rng() > 0.5 ? 'rgba(46,40,34,0.11)' : 'rgba(168,156,142,0.09)';
+        ctxC.lineWidth = 0.9;
+        ctxC.beginPath();
+        ctxC.moveTo(cx, cy);
+        ctxC.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        ctxC.stroke();
+        ctxB.strokeStyle = rng() > 0.5 ? 'rgba(98,98,98,0.15)' : 'rgba(156,156,156,0.14)';
+        ctxB.lineWidth = 1.0;
+        ctxB.beginPath();
+        ctxB.moveTo(cx, cy);
+        ctxB.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+        ctxB.stroke();
+      }
+
+      // Fine weathered crystalline stone speckle
+      for (let i = 0; i < 2400; i++) {
+        const l = rng() > 0.5 ? 156 + rng() * 26 : 74 + rng() * 24;
+        ctxC.fillStyle = `rgba(${l | 0},${(l - 5) | 0},${(l - 10) | 0},0.13)`;
+        ctxC.fillRect(rng() * size, rng() * size, 1.5, 1.5);
+      }
+      normalStrength = 0.75;
+      break;
+    }
+
+    case 'elloraSculpt': {
+      // Smooth fine-grained carved basalt for statues, Nandi & elephants — ZERO stripes, ZERO circles!
+      ctxC.fillStyle = '#92877b';
+      ctxC.fillRect(0, 0, size, size);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 120; i++) {
+        const rx = rng() * size;
+        const ry = rng() * size;
+        const rw = 16 + rng() * 48;
+        const rh = 16 + rng() * 48;
+        ctxC.fillStyle = rng() > 0.5 ? 'rgba(170,158,144,0.07)' : 'rgba(76,68,60,0.07)';
+        ctxC.fillRect(rx, ry, rw, rh);
+      }
+
+      for (let i = 0; i < 2200; i++) {
+        const px = rng() * size;
+        const py = rng() * size;
+        const d = rng() > 0.48;
+        ctxC.fillStyle = d ? 'rgba(68,60,52,0.12)' : 'rgba(188,176,162,0.12)';
+        ctxC.fillRect(px, py, 1.5, 1.5);
+        ctxB.fillStyle = d ? 'rgba(106,106,106,0.12)' : 'rgba(148,148,148,0.12)';
+        ctxB.fillRect(px, py, 1.5, 1.5);
+      }
+      normalStrength = 0.52;
       break;
     }
   }
